@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.13</title>
+<title>Rideshare MY Booking v9.1.15</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -912,7 +912,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.13 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.15 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -932,7 +932,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.13</span>
+      <span class="version" id="app-version">v9.1.15</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1082,7 +1082,7 @@
         <div class="detail-row total-bold"><span>Customer quotation (rounded, incl. tolls &amp; charges)</span><span id="calc-customer-total" style="color:#fff">RM 0.00</span></div>
         <div class="detail-row"><span>Admin commission (on fare)</span><span id="calc-deduction">RM 0.00</span></div>
         <div class="detail-row driver-net-highlight"><span>Driver net collection (incl. tolls)</span><span id="driver-net-fare">RM 0.00</span></div>
-        <div class="detail-row driver-net-highlight"><span>Driver balance after tolls, parking &amp; vehicle cost</span><span id="driver-balance-fare">RM 0.00</span></div>
+        <div class="detail-row driver-net-highlight"><span>Driver balance after tolls &amp; vehicle cost</span><span id="driver-balance-fare">RM 0.00</span></div>
         <p class="detail-note" id="fare-policy-note"></p>
       </details>
 
@@ -1179,8 +1179,8 @@
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.13 -> v9.1.13 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.13';
+  // (v9.1.15 -> v9.1.15 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.15';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -2831,6 +2831,15 @@
     const plazas = (tollInfo?.plazas || []).map(p => ({ ...p }));
     const seq = (sequence || []).filter(Boolean);
 
+    // PLUS closed-system duplicate: HERE sometimes returns the same full
+    // Sungai Besi <-> Skudai fare at both entry and exit plazas.
+    // Identical amount at both names = one fare, keep exit (Skudai) only.
+    const sbIdx = plazas.findIndex(p => /sungai besi/i.test(p.name || ''));
+    const skIdx = plazas.findIndex(p => /^skudai$/i.test((p.name || '').trim()));
+    if (sbIdx >= 0 && skIdx >= 0 && plazas[sbIdx].cents === plazas[skIdx].cents && plazas[sbIdx].cents > 1000) {
+      plazas.splice(sbIdx, 1);
+    }
+
     // --- Genting entry: count outside -> inside transitions ---
     let gentingEntries = 0;
     for (let i = 1; i < seq.length; i++) {
@@ -3386,7 +3395,7 @@
     $('driver-balance-fare').textContent = rm(rt.fare.driverBalanceCents);
 
     const s = state.settings;
-    $('fare-policy-note').textContent = `Base ${rm(s.baseFare)} + ${rm(s.rateTier1)}/km (0-15), ${rm(s.rateTier2)}/km (15-40), ${rm(s.rateTier3)}/km (>40) · Traffic ${rm(s.trafficPerMin)}/extra min · Min ${rm(s.minimumFare)} · Effective ${rm(rt.fare.effectivePerKmCents)}/km excl. tolls · Commission ${s.adminPercent}% on base+distance only, min ${rm(s.adminMinimum)}, max ${rm(s.adminMaximum)}; tolls/parking/waiting excluded, total rounded to nearest last.`;
+    $('fare-policy-note').textContent = `Base ${rm(s.baseFare)} + ${rm(s.rateTier1)}/km (0-15), ${rm(s.rateTier2)}/km (15-40), ${rm(s.rateTier3)}/km (>40) · Traffic ${rm(s.trafficPerMin)}/extra min · Min ${rm(s.minimumFare)} · Effective ${rm(rt.fare.effectivePerKmCents)}/km excl. tolls · Commission ${s.adminPercent}% on base+distance only, min ${rm(s.adminMinimum)}, max ${rm(s.adminMaximum)}; tolls excluded from commission, total rounded to nearest last.`;
 
     initHereMapIfNeeded();
     if (map && mapGroup && rt.points.length > 1) {
