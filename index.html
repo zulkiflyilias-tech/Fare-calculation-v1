@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.7</title>
+<title>Rideshare MY Booking v9.1.8</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -926,7 +926,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.7</span>
+      <span class="version" id="app-version">v9.1.8</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1172,8 +1172,8 @@
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.7 -> v9.1.7 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.7';
+  // (v9.1.8 -> v9.1.8 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.8';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -2916,7 +2916,7 @@
       { key: 'link road', name: 'Plaza Tol Bandar Cassia Link Road', system: 'Penang 2nd Bridge (E28)', cents: 60, a: { lat: 5.2334, lng: 100.4534 }, b: { lat: 5.2291, lng: 100.4371 } }
     ];
     if (Array.isArray(routePoints) && routePoints.length > 1) {
-      const nearRoute = (pt, km = 12) // plaza spurs sit off mainline => routePoints.some(rp => (haversineKm(rp.lat, rp.lng, pt.lat, pt.lng) ?? 1e9) <= km);
+      const nearRoute = (pt, km = 12) => routePoints.some(rp => (haversineKm(rp.lat, rp.lng, pt.lat, pt.lng) ?? 1e9) <= km);
       // Real plaza coordinates (OSM): Assam Jawa 3.3134,101.3738;
       // Teluk Intan 3.9416,100.9938; Bandar Cassia 5.2334,100.4534.
       // Route passing all three is on WCE corridor; PLUS route passes none
