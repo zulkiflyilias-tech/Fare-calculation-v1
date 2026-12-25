@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.1.4">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://js.api.here.com; style-src 'self' 'unsafe-inline' https://js.api.here.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.hereapi.com https://*.here.com; worker-src blob:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="application-version" content="9.1.19">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.18</title>
+<title>Rideshare MY Booking v9.1.19</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -877,7 +879,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.1.4 consolidated booking */
+  /* Customer booking form */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -920,7 +922,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.18 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.19 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -940,7 +942,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.18</span>
+      <span class="version" id="app-version">v9.1.19</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -970,7 +972,6 @@
         <div id="pickup-suggestions" class="suggestions" role="listbox"></div>
       </div>
 
-      
       <div class="swap-divider">
         <button class="swap-btn" id="swap-locations-btn" title="Swap pickup and drop-off" aria-label="Swap pickup and drop-off">⇅</button>
               </div>
@@ -986,7 +987,6 @@
       <div id="via-list" class="via-list"></div>
       <button class="add-stop-btn" id="add-via-btn" type="button" title="Add another destination">+ Add destination (RM4 per stop, max 4)</button>
     </div>
-
 
     <section class="booking-panel" id="booking-details">
       <div id="bk-toast" role="alert"></div>
@@ -1161,6 +1161,11 @@
   // No API key is embedded in this file. Kept in localStorage on this device only (never in JSON backups).
   const HERE_API_KEY_STORAGE = 'rideshareMyHereApiKey';
   const HERE_KEY_DISMISSED_KEY = 'rideshareMyHereKeyPromptDismissed';
+
+  // ============================================================
+  // MODULE 01: CONFIG & ZONES
+  // Version, fare defaults, surcharge zones, airport guard, landmarks.
+  // ============================================================
   function sanitizeApiKey(raw) {
     const key = String(raw || '').trim();
     return /^[A-Za-z0-9_-]{20,128}$/.test(key) ? key : '';
@@ -1192,8 +1197,8 @@
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.18 -> v9.1.18 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.18';
+  // (v9.1.19 -> v9.1.19 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.19';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -1625,6 +1630,10 @@
     }
   ];
 
+  // ============================================================
+  // MODULE 02: STATE & STORAGE
+  // App state, DOM refs, settings and saved-route persistence.
+  // ============================================================
   function loadTollPaymentPref() {
     try {
       const v = localStorage.getItem(TOLL_PREF_KEY);
@@ -1636,7 +1645,7 @@
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.1.4: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // customers always get published rates, driver mode loads saved settings
     pickup: null,
     dropoff: null,
     vias: [],
@@ -1685,18 +1694,21 @@
     apiKeyBanner: $('api-key-banner')
   };
 
+  // ============================================================
+  // MODULE 03: UTILS & SANITIZE
+  // Money formatting, HTML escaping, coordinate and text sanitizers.
+  // ============================================================
   function rm(cents) { return 'RM ' + (Math.round(Number(cents || 0)) / 100).toFixed(2); }
   function formatDistanceKm(value) {
     const km = Number(value);
     return (Number.isFinite(km) ? (Math.round((km + Number.EPSILON) * 10) / 10) : 0).toFixed(1);
   }
-  function roundByCents(cents, unitCents) {
-    const value = Math.round(Number(cents) || 0);
-    const unit = Math.max(1, Math.round(Number(unitCents) || 1));
-    return Math.round(value / unit) * unit;
-  }
   const rmToCents = value => Math.round((Number(value) || 0) * 100);
   const centsToRm = value => (Math.round(Number(value) || 0) / 100);
+  // Strip control characters and cap length for any stored or displayed text.
+  function sanitizeText(str, maxLen = 200) {
+    return String(str || '').replace(/[\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, maxLen);
+  }
   function escHtml(str) {
     return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
   }
@@ -1719,20 +1731,20 @@
     if (!isValidCoordPoint(raw.pickup) || !isValidCoordPoint(raw.dropoff)) return null;
     const cleanVias = Array.isArray(raw.vias)
       ? raw.vias.filter(isValidCoordPoint).slice(0, MAX_VIA_STOPS).map(v => ({
-          title: v.title.trim(),
+          title: sanitizeText(v.title),
           lat: Number(v.lat),
           lng: Number(v.lng)
         }))
       : [];
     return {
-      label: typeof raw.label === 'string' ? raw.label.trim().slice(0, 48) : '',
+      label: typeof raw.label === 'string' ? sanitizeText(raw.label, 48) : '',
       pickup: {
-        title: raw.pickup.title.trim(),
+        title: sanitizeText(raw.pickup.title),
         lat: Number(raw.pickup.lat),
         lng: Number(raw.pickup.lng)
       },
       dropoff: {
-        title: raw.dropoff.title.trim(),
+        title: sanitizeText(raw.dropoff.title),
         lat: Number(raw.dropoff.lat),
         lng: Number(raw.dropoff.lng)
       },
@@ -1882,7 +1894,7 @@
   function loadSavedRoutes() {
     try {
       const parsed = JSON.parse(localStorage.getItem(ROUTES_STORAGE_KEY) || '{"pinned":[],"recent":[]}');
-      // v9.1.4: purge pre-v9.0.8 multi-stop routes (stops were intermediate, now destinations after drop-off)
+      // Purge legacy multi-stop routes (stops were intermediate, now destinations after drop-off)
       const keep = r => r && !(r.vias.length > 0 && r.destModel !== 2);
       const pinned = Array.isArray(parsed.pinned)
         ? parsed.pinned.map(sanitizeRouteRecord).filter(keep).slice(0, MAX_PINNED_ROUTES) : [];
@@ -2020,6 +2032,10 @@
 
   let map, mapGroup, mapUi, activeInfoBubble, mapResizeBound = false;
 
+  // ============================================================
+  // MODULE 04: MAP
+  // HERE map init, markers, bubbles.
+  // ============================================================
   function initHereMapIfNeeded() {
     if (map || !HERE_API_KEY || typeof H === 'undefined') return Boolean(map);
     try {
@@ -2192,6 +2208,10 @@
     return { lat: 3.139, lng: 101.6869 };
   }
 
+  // ============================================================
+  // MODULE 05: SEARCH & AUTOCOMPLETE
+  // Place search, suggestions, entrances, via stops.
+  // ============================================================
   async function searchPlaces(query, fieldRole = 'pickup', signal = null) {
     const q = query.trim();
     const qLower = q.toLowerCase();
@@ -2647,6 +2667,11 @@
   // =========================================================================
   // Specific Malaysian Toll Plaza Resolver (Replaces Generic System Strings)
   // =========================================================================
+
+  // ============================================================
+  // MODULE 06: TOLL ENGINE
+  // Plaza resolver, HERE toll extraction, pass-through overrides.
+  // ============================================================
   function isGenericTollLabel(label) {
     const clean = String(label || '').trim().toLowerCase();
     return !clean ||
@@ -2856,8 +2881,7 @@
     };
   }
 
-
-  // v9.1.4 pass-through overrides: charges HERE toll data cannot be trusted on.
+  // Pass-through overrides: charges HERE toll data cannot be trusted on.
   // Genting entry RM5.00 per entry (private road charge since 28 May 2026);
   // Penang Bridge 1 & 2 RM5.74 car, island-bound only, island-to-mainland free.
   const GENTING_ENTRY_CENTS = 500;
@@ -3041,6 +3065,10 @@
     return rt?.tollInfo?.totalCents || 0;
   }
 
+  // ============================================================
+  // MODULE 07: FARE ENGINE
+  // calcFare: tiers, traffic, surcharges, commission, rounding.
+  // ============================================================
   function currentFareExtras(options = {}) {
     const num = (id, fallback) => {
       const el = document.getElementById(id);
@@ -3088,7 +3116,7 @@
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
-    const commissionBase = baseFare + distanceFare; // v9.1.4: no commission on return leg
+    const commissionBase = baseFare + distanceFare; // no commission on return contribution
     const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
@@ -3100,6 +3128,10 @@
       effectivePerKmCents: km > 0 ? Math.round((customerTotal - effectiveTollCents) / km) : 0 };
   }
 
+  // ============================================================
+  // MODULE 08: ROUTING
+  // HERE route fetch, scoring, dedupe.
+  // ============================================================
   function processHereRoutes(rawRoutes, activeVias, options = {}) {
     const isTollFreeCandidate = Boolean(options.isTollFreeCandidate);
     return rawRoutes.map(r => {
@@ -3269,6 +3301,10 @@
     return [...new Set(visible)].sort((a, b) => a - b);
   }
 
+  // ============================================================
+  // MODULE 09: ROUTE UI
+  // Route cards, toll breakdown, selection rendering.
+  // ============================================================
   function renderRouteOptions() {
     el.routeList.innerHTML = '';
     const received = state.routesReceivedCount ?? state.routes.length;
@@ -3478,7 +3514,12 @@
 
   // One-tap navigation handoff: Google Maps directions links, no API key.
   // Pickup leg omits origin so Google uses the driver's current location.
-  const gmapsCoord = pt => pt && pt.lat != null && pt.lng != null ? pt.lat + ',' + pt.lng : '';
+
+  // ============================================================
+  // MODULE 10: NAVIGATION HANDOFF
+  // Google Maps links, shaping waypoints, next-stop sequence.
+  // ============================================================
+  const gmapsCoord = pt => isValidCoordPoint({ title: 'x', lat: pt?.lat, lng: pt?.lng }) ? Number(pt.lat) + ',' + Number(pt.lng) : '';
   function gmapsDirUrl(origin, destination, waypoints = []) {
     const p = new URLSearchParams({ api: '1', travelmode: 'driving', destination: gmapsCoord(destination) });
     if (origin) p.set('origin', gmapsCoord(origin));
@@ -3552,6 +3593,11 @@
     renderNavHandoff();
   };
   $('nav-reset-btn').onclick = () => { state.nextStopIndex = 0; renderNavHandoff(); };
+
+  // ============================================================
+  // MODULE 11: QUOTE & WHATSAPP
+  // Customer quote, charge lines, copy and send.
+  // ============================================================
   function normalizeMyPhone(raw){
     let d=String(raw||'').replace(/\D/g,'');
     if(d.startsWith('0060')) d=d.slice(2);
@@ -3632,6 +3678,10 @@
     $('pin-inline-bar').style.display = 'none';
   };
 
+  // ============================================================
+  // MODULE 12: SETTINGS UI
+  // Fare settings form, backup, recalculation.
+  // ============================================================
   function populateSettingsForm() {
     const s = state.settings;
     $('setting-base').value = centsToRm(s.baseFare);
@@ -3790,6 +3840,10 @@
     e.target.value = '';
   };
 
+  // ============================================================
+  // MODULE 13: SELF-CHECK
+  // Regression harness. Every fix lands with a check.
+  // ============================================================
   function runRegressionChecks() {
     const results = [];
     const check = (name, condition) => results.push({ name, passed: !!condition });
@@ -3991,6 +4045,8 @@
     check('Urban zone Bukit Bintang map pin', calcFare(10, { title: 'Kapar Town', lat: 3.138, lng: 101.375 }, { title: 'Jalan Alor', lat: 3.1478, lng: 101.7132 }).urbanSurcharge === 300);
     check('Google Maps handoff URL has origin, waypoint, destination', (() => { const u = gmapsDirUrl({lat:3.1,lng:101.4}, {lat:3.2,lng:101.7}, [{lat:3.15,lng:101.6}]); return u.includes('origin=3.1%2C101.4') && u.includes('waypoints=3.15%2C101.6') && u.includes('destination=3.2%2C101.7'); })());
     check('Shaping points force selected route, max 8, ordered', (() => { const pts = Array.from({length:101},(_,i)=>({lat:3+i*0.001,lng:101.4})); const sp = shapingPoints(pts,8); return sp.length===8 && sp.every((p,i)=>i===0||p._idx>sp[i-1]._idx); })());
+    check('sanitizeText strips control chars and caps length', sanitizeText('A\u0007B  C', 3) === 'A B' && sanitizeText('x'.repeat(300)).length === 200);
+    check('gmapsCoord rejects invalid coordinates', gmapsCoord({lat:999,lng:101}) === '' && gmapsCoord({lat:3.1,lng:101.4}) === '3.1,101.4');
     check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
@@ -4003,8 +4059,10 @@
     if (failed.length) console.warn('[' + APP_VERSION + ' self-check]', failed.map(r => r.name).join('; '));
   }
 
-
-  /* ===== v9.1.4 consolidated customer booking (from RideDirect form) ===== */
+    // ============================================================
+  // MODULE 14: CUSTOMER BOOKING
+  // Booking form, luggage, summary modal, WhatsApp send, draft.
+  // ============================================================
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
