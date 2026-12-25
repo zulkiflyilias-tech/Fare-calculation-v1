@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://js.api.here.com; style-src 'self' 'unsafe-inline' https://js.api.here.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.hereapi.com https://*.here.com; worker-src blob:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="application-version" content="9.1.19">
+<meta name="application-version" content="9.1.20">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.19</title>
+<title>Rideshare MY Booking v9.1.20</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -881,8 +881,8 @@
 
   /* Customer booking form */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
-  .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
-  .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
+  .mode-tabs button,.booking-tabs button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
+  .mode-tabs button.active,.booking-tabs button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
   .booking-panel{display:none}
   body.mode-customer .booking-panel{display:block}
   body.mode-customer #settings-panel,body.mode-customer #quick-bar,body.mode-customer #api-key-banner,
@@ -922,7 +922,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.19 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.20 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -942,7 +942,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.19</span>
+      <span class="version" id="app-version">v9.1.20</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1102,7 +1102,7 @@
           <button class="nav-btn" id="nav-destination-btn" type="button">Navigate destination<small id="nav-destination-label"></small></button>
           <button class="nav-btn next" id="nav-next-btn" type="button">Navigate next stop<small id="nav-next-label"></small></button>
         </div>
-        <button class="nav-reset" id="nav-reset-btn" type="button">Reset next stop to Destination 1</button>
+        <button class="nav-reset" id="nav-reset-btn" type="button">Reset next stop to first destination</button>
       </div>
     </section>
 
@@ -1133,7 +1133,8 @@
             <option value="1">Exact sen</option>
           </select>
         </label>
-                <label class="setting-field">HERE API key (stored on this device only)<input class="setting-input" id="setting-here-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste HERE API key"></label>
+        <label class="setting-field">Dispatch WhatsApp (booking target)<input class="setting-input" id="setting-dispatch-wa" type="tel" autocomplete="off" placeholder="+60 12-345 6789"></label>
+        <label class="setting-field">HERE API key (stored on this device only)<input class="setting-input" id="setting-here-api-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste HERE API key"></label>
       </div>
       <div class="settings-actions">
         <button id="save-settings-btn" type="button">Save settings</button>
@@ -1161,6 +1162,7 @@
   // No API key is embedded in this file. Kept in localStorage on this device only (never in JSON backups).
   const HERE_API_KEY_STORAGE = 'rideshareMyHereApiKey';
   const HERE_KEY_DISMISSED_KEY = 'rideshareMyHereKeyPromptDismissed';
+  const DISPATCH_WA_STORAGE = 'rideshareMyDispatchWa';
 
   // ============================================================
   // MODULE 01: CONFIG & ZONES
@@ -1187,6 +1189,27 @@
     return key;
   }
   let HERE_API_KEY = loadHereApiKey();
+  function loadDispatchWa() {
+    try {
+      const qWa = new URLSearchParams(location.search).get('wa');
+      if (qWa) {
+        const normQ = normalizeMyPhone(qWa);
+        if (/^601\d{8,9}$/.test(normQ)) return normQ;
+      }
+      const saved = localStorage.getItem(DISPATCH_WA_STORAGE) || '';
+      const normS = normalizeMyPhone(saved);
+      return /^601\d{8,9}$/.test(normS) ? normS : '';
+    } catch { return ''; }
+  }
+  function saveDispatchWa(raw) {
+    const norm = normalizeMyPhone(raw);
+    const valid = /^601\d{8,9}$/.test(norm) ? norm : '';
+    try {
+      if (valid) localStorage.setItem(DISPATCH_WA_STORAGE, valid);
+      else localStorage.removeItem(DISPATCH_WA_STORAGE);
+    } catch {}
+    return valid;
+  }
   const EXPECTED_HOST = 'zulkiflyilias-tech.github.io';
 
   // All monetary values are stored and calculated as integer sen (cents).
@@ -1197,8 +1220,8 @@
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.19 -> v9.1.19 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.19';
+  // (v9.1.20 -> v9.1.20 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.20';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -3069,25 +3092,38 @@
   // MODULE 07: FARE ENGINE
   // calcFare: tiers, traffic, surcharges, commission, rounding.
   // ============================================================
-  function currentFareExtras(options = {}) {
+  function getUiFareExtras(overrides = {}) {
     const num = (id, fallback) => {
-      const el = document.getElementById(id);
-      const v = Number(el?.value ?? el?.textContent);
+      const node = document.getElementById(id);
+      const v = Number(node?.value ?? node?.textContent);
       return Number.isFinite(v) ? v : fallback;
     };
     return {
-      durationMin: options.durationMin ?? null,
-      adults: options.adults ?? num('bkAdults', 2),
-      children: options.children ?? num('bkChildren', 0),
-      luggageLarge: options.luggageLarge ?? num('luggageLarge', 0),
-      luggageMedium: options.luggageMedium ?? num('luggageMedium', 0),
-      luggageSmall: options.luggageSmall ?? num('luggageSmall', 0),
+      adults: num('bkAdults', 2),
+      children: num('bkChildren', 0),
+      luggageLarge: Number(booking?.luggage?.luggageLarge ?? num('luggageLarge', 0)) || 0,
+      luggageMedium: Number(booking?.luggage?.luggageMedium ?? num('luggageMedium', 0)) || 0,
+      luggageSmall: Number(booking?.luggage?.luggageSmall ?? num('luggageSmall', 0)) || 0,
+      ...overrides,
+    };
+  }
+  function normalizeFareOptions(options = {}) {
+    const toNonNegInt = (v, fb = 0) => (Number.isFinite(Number(v)) ? Math.max(0, Math.round(Number(v))) : fb);
+    return {
+      durationMin: options.durationMin != null && Number.isFinite(Number(options.durationMin)) ? Math.max(0, Number(options.durationMin)) : null,
+      adults: toNonNegInt(options.adults, 2),
+      children: toNonNegInt(options.children, 0),
+      luggageLarge: toNonNegInt(options.luggageLarge, 0),
+      luggageMedium: toNonNegInt(options.luggageMedium, 0),
+      luggageSmall: toNonNegInt(options.luggageSmall, 0),
+      isAirport: options.isAirport,
+      stopCount: options.stopCount,
     };
   }
   function calcFare(distanceKm, pickup, dropoff, vias = [], tollCents = 0, options = {}) {
     const s = sanitizeSettings({ ...state.settings, moneyUnit: 'cents' });
     const km = Number.isFinite(Number(distanceKm)) ? Math.max(0, Math.round((Number(distanceKm) + Number.EPSILON) * 10) / 10) : 0;
-    const ex = currentFareExtras(options);
+    const ex = normalizeFareOptions(options);
     const baseFare = s.baseFare;
     const distanceFare = Math.round(Math.min(km,15)*s.rateTier1 + Math.min(Math.max(km-15,0),25)*s.rateTier2 + Math.max(km-40,0)*s.rateTier3);
     const durationMin = ex.durationMin != null && Number.isFinite(Number(ex.durationMin)) ? Math.max(0, Number(ex.durationMin)) : km * 1.2;
@@ -3148,7 +3184,7 @@
       });
       const tollInfo = applyPassThroughOverrides(extractHereRouteTolls(r, state.tollPaymentPref), [state.pickup, ...activeVias, state.dropoff], points);
       const effectiveTollCents = state.manualTollCents != null ? state.manualTollCents : tollInfo.totalCents;
-      const fare = calcFare(distanceKm, state.pickup, state.dropoff, activeVias, effectiveTollCents, { durationMin: Math.round(durationS / 60), stopCount: activeVias.length });
+      const fare = calcFare(distanceKm, state.pickup, state.dropoff, activeVias, effectiveTollCents, getUiFareExtras({ durationMin: Math.round(durationS / 60), stopCount: activeVias.length }));
       return {
         rawRoute: r,
         distanceKm,
@@ -3700,6 +3736,7 @@
     $('setting-admin-min').value = centsToRm(s.adminMinimum);
     $('setting-admin-max').value = centsToRm(s.adminMaximum);
     $('setting-rounding').value = String(s.roundingUnit);
+    if ($('setting-dispatch-wa')) $('setting-dispatch-wa').value = loadDispatchWa() ? formatMyPhone(loadDispatchWa()) : '';
     $('setting-here-api-key').value = HERE_API_KEY;
     if (el.tollPaymentSelect) el.tollPaymentSelect.value = state.tollPaymentPref;
   }
@@ -3712,7 +3749,7 @@
         rt.tollInfo = applyPassThroughOverrides(extractHereRouteTolls(rt.rawRoute, state.tollPaymentPref), [state.pickup, ...activeVias, state.dropoff], rt.points || []);
       }
       const tollCents = getActiveTollCentsForRoute(rt);
-      rt.fare = calcFare(rt.distanceKm, state.pickup, state.dropoff, activeVias, tollCents, { durationMin: rt.durationMin, stopCount: activeVias.length });
+      rt.fare = calcFare(rt.distanceKm, state.pickup, state.dropoff, activeVias, tollCents, getUiFareExtras({ durationMin: rt.durationMin, stopCount: activeVias.length }));
     });
     renderRouteOptions();
     selectRoute(state.selectedRouteIndex);
@@ -3763,6 +3800,12 @@
       adminMaximum: rmToCents(numVal('admin-max', centsToRm(DEFAULT_SETTINGS.adminMaximum), 10000)),
       roundingUnit: Number($('setting-rounding').value),
     });
+    const rawDispatchWa = ($('setting-dispatch-wa')?.value || '').trim();
+    if (rawDispatchWa && !/^601\d{8,9}$/.test(normalizeMyPhone(rawDispatchWa))) {
+      showError('Invalid Dispatch WhatsApp number (use Malaysian mobile format, e.g. +60 12-345 6789).');
+      return;
+    }
+    saveDispatchWa(rawDispatchWa);
     const rawKeyInput = $('setting-here-api-key').value.trim();
     const cleanedKey = sanitizeApiKey(rawKeyInput);
     if (rawKeyInput && !cleanedKey) {
@@ -3898,7 +3941,7 @@
       check('Split PLUS fare plus bridge fare corrected to RM5.74', applyPassThroughOverrides({ totalCents: 4316, plazas: [{ name: 'Plaza Tol Bandar Cassia (Integrated)', system: 'PLUS (E1)', cents: 3616 }, { name: 'Plaza Tol Jambatan Sultan Abdul Halim', system: 'Penang 2nd Bridge (E28)', cents: 700 }] }, [klPt, islandPt]).totalCents === 4190);
       check('Commission capped by adminMaximum setting', fare.deduction <= state.settings.adminMaximum);
       check('Commission cannot exceed transport fare', fare.deduction <= fare.transportFare);
-      check('Driver collected income is at least 800 cents', fare.driverGross >= 800);
+      check('Driver collected income meets guaranteed driver minimum', fare.driverGross >= GUARANTEED_DRIVER_MIN_CENTS);
       check('Rounding applies to all-in total incl. tolls', fare.customerTotal % 10 === 0 && fare.exactTotal === fare.transportFare + 450 && fare.roundingAdjustment === fare.customerTotal - fare.exactTotal && fare.driverGross === fare.customerTotal - fare.deduction);
       const screenshotFare = calcFare(221.7, 'Kuala Lumpur', 'Cameron Highlands', [], 1553);
       check('All-in total is rounded to the rounding unit', screenshotFare.customerTotal % 10 === 0 && screenshotFare.exactTotal === screenshotFare.transportFare + 1553);
@@ -4050,6 +4093,9 @@
     check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
+    check('calcFare defaults to 2 adults / 0 luggage when options omitted',
+        calcFare(10, 'A', 'B', [], 0, { durationMin: 12 }).passengerCharge === 0 &&
+        calcFare(10, 'A', 'B', [], 0, { durationMin: 12 }).luggageCharge === 0);
     } catch (err) {
       results.push({ name: 'Regression harness exception: ' + (err?.message || 'unknown error'), passed: false });
     } finally {
@@ -4178,11 +4224,16 @@
   };
   $('bk-close').onclick=()=>$('bk-modal').classList.remove('open');
   $('bk-modal').addEventListener('click',e=>{ if(e.target.id==='bk-modal') e.target.classList.remove('open'); });
-  $('bk-send').onclick=()=>{
-    window.open('https://wa.me/'+(normalizeMyPhone(bookingData().phone))+'?text='+
-      encodeURIComponent(buildBookingMessage()),'_blank','noopener,noreferrer');
+  function sendBookingViaWhatsApp() {
+    const dispatchPhone = loadDispatchWa();
+    const waUrl = dispatchPhone
+      ? 'https://wa.me/' + dispatchPhone + '?text=' + encodeURIComponent(buildBookingMessage())
+      : 'https://api.whatsapp.com/send?text=' + encodeURIComponent(buildBookingMessage());
+    window.open(waUrl, '_blank', 'noopener,noreferrer');
     $('bk-modal').classList.remove('open');
-  };
+    try { localStorage.removeItem(DRAFT_KEY); } catch(e) {}
+  }
+  $('bk-send').onclick = sendBookingViaWhatsApp;
   const DRAFT_KEY='rideshareBookingDraft';
   const draftFields=['paxName','phoneNum','dateTime','bkAdults','bkChildren',];
   function saveDraft(){ try{ const d={luggage:booking.luggage};
@@ -4206,8 +4257,7 @@
   draftFields.forEach(id=>{ $(id).addEventListener('input',saveDraft); $(id).addEventListener('change',saveDraft); });
   $('phoneNum').addEventListener('blur',()=>{ const v=$('phoneNum').value.trim(); if(v){ $('phoneNum').value=formatMyPhone(v); saveDraft(); } });
   document.querySelectorAll('[data-lug]').forEach(b=>b.addEventListener('click',saveDraft));
-  const _bkSend=$('bk-send').onclick;
-  $('bk-send').onclick=()=>{ _bkSend(); try{ localStorage.removeItem(DRAFT_KEY); }catch(e){} };
+
   setMode(new URLSearchParams(location.search).get('mode')==='driver' ? 'driver' : 'customer', true);
   if(document.body.classList.contains('mode-customer') && !HERE_API_KEY){
     const m=$('map'); if(m) m.style.display='none';
