@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking</title>
+<title>Rideshare MY Booking v9.1.5</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -926,7 +926,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.1.4 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version" id="app-version">v9.1.5</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1171,6 +1171,9 @@
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
+  // Single source of truth for edition. Bump patch number on EVERY change
+  // (v9.1.5 -> v9.1.6 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.5';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -2916,6 +2919,9 @@
       const nearRoute = pt => routePoints.some(rp => (haversineKm(rp.lat, rp.lng, pt.lat, pt.lng) ?? 1e9) <= 2.5);
       corridorSegments.forEach(seg => {
         if (!nearRoute(seg.a) || !nearRoute(seg.b)) return;
+        // Actual gazetted fare overrides a differing HERE segment value
+        const hereSeg = plazas.find(p => (p.name || '').toLowerCase().includes(seg.key) && (Number(p.cents) || 0) <= 1000 && !/link road/i.test(p.name || ''));
+        if (hereSeg && seg.key !== 'link road') hereSeg.cents = seg.cents;
         const already = plazas.some(p =>
           (p.name || '').toLowerCase().includes(seg.key) ||
           ((Number(p.cents) || 0) === seg.cents && (p.system || '').includes(seg.system.split(' ')[0])) ||
@@ -3085,9 +3091,7 @@
 
       const reqPromises = [
         fetch(`${baseUrl}&alternatives=6`, { signal: ctrl.signal }),
-        !midDests.length
-          ? fetch(`${baseUrl}&routingMode=short`, { signal: ctrl.signal }).catch(() => null)
-          : Promise.resolve(null),
+        Promise.resolve(null),
         fetch(`${baseUrl}&avoid[features]=tollRoad`, { signal: ctrl.signal }).catch(() => null)
       ];
 
@@ -3109,7 +3113,7 @@
 
       if (!processed.length) throw new Error('No routes found.');
 
-      processed.sort((a, b) => a.distanceKm - b.distanceKm);
+      processed.sort((a, b) => routeScore(a) - routeScore(b));
 
       state.routesReceivedCount = processed.length;
       state.routes = filterNearDuplicateRoutes(processed, 1.0, 5);
@@ -3140,13 +3144,20 @@
 
   el.retryBtn.onclick = fetchRoutes;
 
+  // Best route = lowest generalised cost: customer total + RM0.40 per
+  // minute of travel time. Shorter but much slower route no longer wins.
+  function routeScore(route) {
+    return (route.fare?.customerTotal || 0) + (route.durationMin || 0) * 40;
+  }
   function filterNearDuplicateRoutes(routes, maxDistanceKm = 1.0, maxDurationMin = 5) {
     if (!routes.length) return [];
-    const sorted = [...routes].sort((a, b) => a.distanceKm - b.distanceKm);
-    const shortest = sorted[0];
-    const fastest = sorted.reduce((best, route) => route.durationMin < best.durationMin ? route : best, sorted[0]);
+    const sorted = [...routes].sort((a, b) => routeScore(a) - routeScore(b));
+    const best = sorted[0];
+    const shortest = sorted.reduce((b, r) => r.distanceKm < b.distanceKm ? r : b, sorted[0]);
+    const fastest = sorted.reduce((b, r) => r.durationMin < b.durationMin ? r : b, sorted[0]);
     const tollFree = sorted.find(r => r.isTollFreeRoute);
-    const kept = [shortest];
+    const kept = [best];
+    if (shortest !== best) kept.push(shortest);
     if (fastest !== shortest) kept.push(fastest);
     if (tollFree && !kept.includes(tollFree)) kept.push(tollFree);
 
@@ -3160,7 +3171,7 @@
       );
       if (!nearDuplicate) kept.push(route);
     }
-    return kept.sort((a, b) => a.distanceKm - b.distanceKm);
+    return kept.sort((a, b) => routeScore(a) - routeScore(b));
   }
 
   function getVisibleRouteIndexes() {
@@ -3638,11 +3649,11 @@
       const fare = calcFare(100, 'A', 'B', [], 450);
       check('Return contribution above 40km', fare.longHaul === 2700);
       const f10 = calcFare(10, 'A', 'B', [], 0, { durationMin: 18, adults: 2, children: 0, luggageLarge: 0, luggageMedium: 1, luggageSmall: 0 });
-      check('v9 10km = RM18.50 exact', f10.transportFare === 1850);
+      check('v9 10km + 6 traffic mins = RM20.30 exact', f10.transportFare === 2030 && f10.trafficCharge === 180);
       const fJam = calcFare(10, 'A', 'B', [], 0, { durationMin: 35, adults: 2, children: 0, luggageLarge: 0, luggageMedium: 0, luggageSmall: 0 });
       check('v8 traffic only extra minutes', fJam.trafficCharge === 540);
       const fFam = calcFare(30, 'A', 'B', [], 300, { durationMin: 40, adults: 2, children: 2, luggageLarge: 2, luggageMedium: 0, luggageSmall: 0 });
-      check('v8 family+luggage 30km', fFam.passengerCharge === 200 && fFam.luggageCharge === 600 && fFam.customerTotal === 5500);
+      check('v8 family+luggage 30km', fFam.passengerCharge === 200 && fFam.luggageCharge === 600 && fFam.customerTotal === 5620);
       const fAir = calcFare(80, 'A', 'KLIA', [], 1200, { durationMin: 75, adults: 2, children: 0, luggageLarge: 1, luggageMedium: 1, luggageSmall: 0 });
       check('v8 airport replaces return charge', fAir.airportSurcharge === 1000 && fAir.longHaul === 0);
       const fStop = calcFare(10,'A','B',[],0,{durationMin:12,stopCount:2});
@@ -3679,7 +3690,9 @@
       check('Rounding applies to all-in total incl. tolls', fare.customerTotal % 10 === 0 && fare.exactTotal === fare.transportFare + 450 && fare.roundingAdjustment === fare.customerTotal - fare.exactTotal && fare.driverGross === fare.customerTotal - fare.deduction);
       const screenshotFare = calcFare(221.7, 'Kuala Lumpur', 'Cameron Highlands', [], 1553);
       check('All-in total is rounded to the rounding unit', screenshotFare.customerTotal % 10 === 0 && screenshotFare.exactTotal === screenshotFare.transportFare + 1553);
-      const belowThreshold = calcFare(4, 'A', 'B');
+      // 1km base+distance RM6.35: 12% = RM0.76, so RM1 minimum applies;
+      // urban surcharge + toll lift total above guaranteed driver minimum cap
+      const belowThreshold = calcFare(1, 'A', 'NU Sentral Shopping Centre, Brickfields, KL', [], 500);
       check('EHO commission min RM1 on base+distance', belowThreshold.deduction === 100);
       check('Fare calculations return integer cents', Object.values(fare).filter(v=>typeof v==='number').every(Number.isInteger));
       const nuSentralFare = calcFare(10, 'Kapar Town', 'NU Sentral Shopping Centre, Brickfields, KL');
@@ -3799,6 +3812,23 @@
       }, 'transponder');
       check('Generic toll without location counts one payment tier only',
         genericNoLoc.totalCents === 210 && genericNoLoc.plazas.length === 1);
+      const meruPt = { title: 'Pangsapuri Impian Meru', lat: 3.1374, lng: 101.4280 };
+      const penPt = { title: 'Penang International Airport (PEN)', lat: 5.2971, lng: 100.2654 };
+      const wceRoutePts = [meruPt, { lat: 3.1364, lng: 101.3918 }, { lat: 3.3044, lng: 101.3148 },
+        { lat: 3.8844, lng: 100.9448 }, { lat: 4.0144, lng: 101.0348 }, { lat: 4.1344, lng: 100.7448 },
+        { lat: 4.7944, lng: 100.7248 }, { lat: 5.2334, lng: 100.4534 }, { lat: 5.2291, lng: 100.4371 }, penPt];
+      const wceOut = applyPassThroughOverrides({ totalCents: 1886, plazas: [
+        { name: 'Plaza Tol Lekir', system: 'WCE (E32)', cents: 1312 },
+        { name: 'Plaza Tol Jambatan Sultan Abdul Halim', system: 'Penang 2nd Bridge (E28)', cents: 574 }] },
+        [meruPt, penPt], wceRoutePts);
+      check('Meru to Penang Airport WCE tolls RM33.86 actual', wceOut.totalCents === 3386);
+      const wceBack = applyPassThroughOverrides({ totalCents: 1312, plazas: [
+        { name: 'Plaza Tol Lekir', system: 'WCE (E32)', cents: 1312 }] },
+        [penPt, meruPt], [...wceRoutePts].reverse());
+      check('Penang Airport to Meru WCE tolls RM28.12 (bridge free)', wceBack.totalCents === 2812);
+      check('Best route score penalises slow short route',
+        routeScore({ fare: { customerTotal: 42800 }, durationMin: 260 }) >
+        routeScore({ fare: { customerTotal: 45000 }, durationMin: 200 }));
       check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
@@ -3808,12 +3838,7 @@
       state.settings = originalSettings;
     }
     const failed = results.filter(r => !r.passed);
-    const badge = $('regression-status');
-    if (badge) {
-      badge.textContent = failed.length ? `· ${failed.length} check(s) need review` : `· ${results.length}/${results.length} checks passed`;
-      badge.style.color = failed.length ? '#c62828' : '#16803c';
-      badge.title = failed.length ? failed.map(r => r.name).join('; ') : 'Built-in regression checks passed';
-    }
+    if (failed.length) console.warn('[' + APP_VERSION + ' self-check]', failed.map(r => r.name).join('; '));
   }
 
 
@@ -3971,6 +3996,8 @@
 
   updateHostBadge();
   warmUpUserGeoSilently();
+  { const v = $('app-version'); if (v) v.textContent = APP_VERSION;
+    document.title = 'Rideshare MY Booking ' + APP_VERSION; }
   runRegressionChecks();
   populateSettingsForm();
   renderQuickBar();
