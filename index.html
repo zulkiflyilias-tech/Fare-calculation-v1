@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.15</title>
+<title>Rideshare MY Booking v9.1.16</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -912,7 +912,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.15 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.16 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -932,7 +932,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.15</span>
+      <span class="version" id="app-version">v9.1.16</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1057,10 +1057,6 @@
         <div class="detail-row" id="hill-surcharge-row" style="display:none"><span>Highland surcharge</span><span id="calc-hill-surcharge">RM 0.00</span></div>
         <div class="detail-row" id="stop-fee-row" style="display:none"><span id="calc-stop-fee-label">Extra stops</span><span id="calc-stop-fee">RM 0.00</span></div>
         <div class="detail-row" id="long-haul-incentive-row" style="display:none"><span>Return contribution (above 40 km)</span><span id="calc-long-haul-incentive">RM 0.00</span></div>
-        <div class="detail-row" id="standby-row" style="display:none"><span>Driver standby waiting</span><span id="calc-standby">RM 0.00</span></div>
-        <div class="detail-row" id="return-leg-row" style="display:none"><span>Return leg (base + distance)</span><span id="calc-return-leg">RM 0.00</span></div>
-        <div class="detail-row" id="pickup-wait-row" style="display:none"><span>Pickup waiting</span><span id="calc-pickup-wait">RM 0.00</span></div>
-        <div class="detail-row" id="parking-row" style="display:none"><span>Parking</span><span id="calc-parking">RM 0.00</span></div>
         <div class="detail-row" id="vehicle-cost-row"><span>Est. vehicle cost (RM0.48/km)</span><span id="calc-vehicle-cost">RM 0.00</span></div>
         <div class="detail-row total-bold"><span>Exact transport fare</span><span id="calc-transport-fare" style="color:var(--primary-light)">RM 0.00</span></div>
         <div class="detail-row" id="toll-summary-row"><span>Highway tolls (<span id="toll-plaza-count">0</span>)</span><span id="calc-toll-total">RM 0.00</span></div>
@@ -1173,14 +1169,14 @@
 
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
-  const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.1.4 win-win fare rule (all money in sen):
-  // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
-  // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
-  // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
+  // Win-win fare rule (all money in sen), matches DEFAULT_SETTINGS below:
+  // RM5 base + RM1.35/km (0-15) + RM1.25/km (15-40) + RM1.15/km (>40)
+  // + RM0.30/extra traffic minute (cap 40% distance fare) + RM2 extra pax
+  // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
+  // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.15 -> v9.1.15 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.15';
+  // (v9.1.16 -> v9.1.16 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.16';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -1208,12 +1204,50 @@
   const MAX_VIA_STOPS = 4;
 
   // Coordinate zones for automatic surcharge detection (ensures map-tapped pins match dropdown picks)
+  // Grab-style urban zones: city-centre and high-demand POI clusters where
+  // pickup is slow and congestion is structural, not incidental.
   const URBAN_SURCHARGE_ZONES = [
-    { name: 'KLCC', lat: 3.15785, lng: 101.71185, radiusKm: 1.2 },
+    { name: 'KLCC / Petronas Towers', lat: 3.15785, lng: 101.71185, radiusKm: 1.2 },
+    { name: 'Bukit Bintang / Pavilion', lat: 3.14780, lng: 101.71320, radiusKm: 1.0 },
+    { name: 'KL Tower / Dang Wangi', lat: 3.15280, lng: 101.70370, radiusKm: 0.8 },
+    { name: 'Chinatown / Pasar Seni / Merdeka 118', lat: 3.14120, lng: 101.69690, radiusKm: 1.0 },
+    { name: 'Chow Kit / Titiwangsa', lat: 3.16330, lng: 101.69900, radiusKm: 1.0 },
     { name: 'KL Sentral / NU Sentral', lat: 3.13412, lng: 101.68612, radiusKm: 1.0 },
+    { name: 'Brickfields / Bangsar South', lat: 3.12100, lng: 101.68000, radiusKm: 1.2 },
     { name: 'Mid Valley / The Gardens', lat: 3.11782, lng: 101.67741, radiusKm: 1.0 },
+    { name: 'Bangsar / Bangsar Village', lat: 3.12900, lng: 101.67100, radiusKm: 1.2 },
+    { name: 'Mont Kiara / Hartamas', lat: 3.17100, lng: 101.65100, radiusKm: 1.5 },
+    { name: 'Damansara Heights / Semantan', lat: 3.14900, lng: 101.66500, radiusKm: 1.2 },
+    { name: 'TTDI / One Utama / Bandar Utama', lat: 3.15100, lng: 101.61500, radiusKm: 1.8 },
+    { name: 'PJ SS2 / Damansara Jaya', lat: 3.11900, lng: 101.62200, radiusKm: 1.5 },
+    { name: 'Sunway Pyramid / Subang Jaya SS15', lat: 3.07300, lng: 101.60700, radiusKm: 1.8 },
+    { name: 'IOI City Mall Putrajaya', lat: 2.96900, lng: 101.71200, radiusKm: 1.2 },
+    { name: 'Putrajaya Presint 2 / Dataran', lat: 2.92600, lng: 101.69600, radiusKm: 1.5 },
+    { name: 'Cyberjaya centre', lat: 2.92100, lng: 101.65500, radiusKm: 1.5 },
+    { name: 'George Town Penang / Komtar', lat: 5.41400, lng: 100.33000, radiusKm: 1.8 },
+    { name: 'Gurney Drive Penang', lat: 5.43800, lng: 100.31000, radiusKm: 1.2 },
+    { name: 'Johor Bahru centre / City Square', lat: 1.46200, lng: 103.76400, radiusKm: 1.5 },
+    { name: 'Ipoh old town', lat: 4.59600, lng: 101.07700, radiusKm: 1.2 },
+    { name: 'Kuching waterfront', lat: 1.55900, lng: 110.34400, radiusKm: 1.2 },
+    { name: 'Kota Kinabalu centre', lat: 5.98000, lng: 116.07200, radiusKm: 1.2 },
     { name: 'KLIA Terminal 1 & 2', lat: 2.74880, lng: 101.69530, radiusKm: 3.5 }
   ];
+  const URBAN_NAME_RE = /\b(klcc|petronas towers|bukit bintang|pavilion|kl tower|pasar seni|merdeka 118|chow kit|kl sentral|nu sentral|mid valley|midvalley|the gardens|bangsar village|mont kiara|hartamas|one utama|1 utama|sunway pyramid|ioi city mall|komtar|gurney plaza|city square jb|klia|klia2)\b/i;
+  // Airport detection, guarded: bare "Terminal 1/2" (bus stations) and
+  // street names (Jalan Airport) must not trigger the RM10 surcharge.
+  function isAirportName(raw) {
+    const name = String(raw || '').trim();
+    if (!name) return false;
+    if (/\b(bus|coach|express bus)\b[^,]*\bterminal\b|\bterminal\s*(bas|bersepadu|sentral)\b/i.test(name)) return false;
+    if (/\bklia\s*2?\b/i.test(name)) return true;
+    if (/lapangan terbang/i.test(name)) return true;
+    if (/\b(kuala lumpur|kl|subang|penang|pulau pinang|langkawi|kota kinabalu|kuching|johor bahru|senai|miri|sibu|bintulu|alor setar|kota bharu|kuala terengganu|kuantan|ipoh|melaka|malacca|sandakan|tawau|labuan|tioman|redang)\s+(international\s+)?airport\b/i.test(name)) return true;
+    if (/\bairport\s+(terminal|arrival|departure)\b/i.test(name)) return true;
+    if (/\bterminal\s*[12]\b/i.test(name) && /\b(klia|airport|sepang)\b/i.test(name)) return true;
+    if (/\((KUL|SZB|PEN|LGK|BKI|KCH|JHB|MYY|SBW|BTU|AOR|KBR|TGG|KUA|IPH|MKZ|SDK|TWU|LBU)\b/.test(name)) return true;
+    if (/^(KUL|SZB|PEN|LGK|BKI|KCH|JHB)$/.test(name)) return true;
+    return false;
+  }
 
   const HILL_SURCHARGE_ZONES = [
     { name: 'Genting Highlands', lat: 3.42502, lng: 101.79451, radiusKm: 6.5 },
@@ -3002,10 +3036,6 @@
       luggageLarge: options.luggageLarge ?? num('luggageLarge', 0),
       luggageMedium: options.luggageMedium ?? num('luggageMedium', 0),
       luggageSmall: options.luggageSmall ?? num('luggageSmall', 0),
-      standbyMins: 0,
-      returnTrip: 0,
-      pickupWaitMins: 0,
-      parkingCents: 0
     };
   }
   function calcFare(distanceKm, pickup, dropoff, vias = [], tollCents = 0, options = {}) {
@@ -3026,18 +3056,17 @@
     const combinedNames = allPoints.map(pt => pt.title || '').join(' ');
     const isHill = /\b(genting|cameron|fraser|awana|gohtong)\b/i.test(combinedNames) || allPoints.some(pt => isPointInZones(pt, HILL_SURCHARGE_ZONES));
     const hillSurcharge = isHill ? s.hillSurcharge : 0; // stacking: highland + long-distance both apply (e.g. Genting)
-    const isUrban = /\b(klcc|kl sentral|nu sentral|mid valley|midvalley|the gardens|klia|klia2)\b/i.test(combinedNames) || allPoints.some(pt => isPointInZones(pt, URBAN_SURCHARGE_ZONES));
+    const isUrban = URBAN_NAME_RE.test(combinedNames) || allPoints.some(pt => isPointInZones(pt, URBAN_SURCHARGE_ZONES));
     const urbanSurcharge = isUrban ? s.urbanSurcharge : 0;
-    const isAirport = options.isAirport ?? (/\b(airport|klia|klia2|terminal\s*[12]|SZB|PEN|LGK|BKI|KCH|JHB)\b/i.test(combinedNames));
+    const isAirport = options.isAirport ?? allPoints.some(pt => isAirportName(pt.title));
     const airportSurcharge = isAirport ? s.airportSurcharge : 0; // stacking: airport + urban both apply (e.g. KLIA)
-    const standbyMins = 0, standbyCharge = 0, returnTrip = false, returnLegFare = 0, pickupWaitCharge = 0, parkingCents = 0;
-    const longHaul = !returnTrip && !isAirport && km > 40 ? Math.round((km - 40) * s.returnPerKm) : 0;
+    const longHaul = !isAirport && km > 40 ? Math.round((km - 40) * s.returnPerKm) : 0;
     const stopCount = Math.max(0, Math.min(4, Number(options.stopCount ?? vias.length)||0));
     const stopFee = stopCount * 400;
     const transportFare = Math.max(s.minimumFare, Math.round(baseFare + distanceFare + trafficCharge + passengerCharge + luggageCharge + hillSurcharge + urbanSurcharge + airportSurcharge + longHaul)) + stopFee;
     const safeTollCents = Math.max(0, Math.round(Number(tollCents) || 0));
-    const effectiveTollCents = safeTollCents * (returnTrip?2:1);
-    const exactTotal = transportFare + effectiveTollCents + parkingCents;
+    const effectiveTollCents = safeTollCents;
+    const exactTotal = transportFare + effectiveTollCents;
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
@@ -3045,12 +3074,12 @@
     const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
-    const vehicleCostCents = Math.round(km * (returnTrip?2:1) * 48);
+    const vehicleCostCents = Math.round(km * 48);
     return { baseFare, distanceFare, trafficCharge, extraMinutes: Math.round(extraMinutes*10)/10,
       passengerCharge, luggageCharge, luggagePoints, hillSurcharge, urbanSurcharge,
-      airportSurcharge, isAirport, longHaul, stopCount, stopFee, standbyMins, standbyCharge, returnTrip, returnLegFare, pickupWaitCharge, parkingCents, effectiveTollCents, vehicleCostCents, driverBalanceCents: driverGross - effectiveTollCents - parkingCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
+      airportSurcharge, isAirport, longHaul, stopCount, stopFee, effectiveTollCents, vehicleCostCents, driverBalanceCents: driverGross - effectiveTollCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
       exactTotal, roundingAdjustment, tollCents: safeTollCents, customerTotal, deduction, driverGross,
-      effectivePerKmCents: km > 0 ? Math.round((customerTotal - effectiveTollCents - parkingCents) / (km * (returnTrip?2:1))) : 0 };
+      effectivePerKmCents: km > 0 ? Math.round((customerTotal - effectiveTollCents) / km) : 0 };
   }
 
   function processHereRoutes(rawRoutes, activeVias, options = {}) {
@@ -3131,20 +3160,14 @@
 
       const reqPromises = [
         fetch(`${baseUrl}&alternatives=6`, { signal: ctrl.signal }),
-        Promise.resolve(null),
         fetch(`${baseUrl}&avoid[features]=tollRoad`, { signal: ctrl.signal }).catch(() => null)
       ];
 
-      const [mainRes, shortRes, tollFreeRes] = await Promise.all(reqPromises);
+      const [mainRes, tollFreeRes] = await Promise.all(reqPromises);
       if (!mainRes.ok) throw new Error('HERE Routing HTTP ' + mainRes.status);
       const mainData = await mainRes.json();
 
       let processed = processHereRoutes(mainData.routes || [], activeVias, { isTollFreeCandidate: false });
-
-      if (shortRes && shortRes.ok) {
-        const shortData = await shortRes.json();
-        processed.push(...processHereRoutes(shortData.routes || [], activeVias, { isTollFreeCandidate: false }));
-      }
 
       if (tollFreeRes && tollFreeRes.ok) {
         const tfData = await tollFreeRes.json();
@@ -3310,7 +3333,7 @@
     const isManual = state.manualTollCents != null;
 
     countEl.textContent = isManual ? 'manual' : String(plazas.length);
-    totalEl.textContent = rm(rt.fare?.effectiveTollCents ?? activeTollCents) + (rt.fare?.returnTrip ? ' (return x2)' : '');
+    totalEl.textContent = rm(rt.fare?.effectiveTollCents ?? activeTollCents);
     plazaListEl.innerHTML = '';
 
     if (isManual) {
@@ -3380,10 +3403,6 @@
     $('calc-stop-fee').textContent = rm(rt.fare.stopFee);
     $('long-haul-incentive-row').style.display = rt.fare.longHaul > 0 ? 'flex' : 'none';
     $('calc-long-haul-incentive').textContent = rm(rt.fare.longHaul);
-    $('standby-row').style.display = rt.fare.standbyCharge>0?'flex':'none'; $('calc-standby').textContent=rm(rt.fare.standbyCharge);
-    $('return-leg-row').style.display = rt.fare.returnLegFare>0?'flex':'none'; $('calc-return-leg').textContent=rm(rt.fare.returnLegFare);
-    $('pickup-wait-row').style.display = rt.fare.pickupWaitCharge>0?'flex':'none'; $('calc-pickup-wait').textContent=rm(rt.fare.pickupWaitCharge);
-    $('parking-row').style.display = rt.fare.parkingCents>0?'flex':'none'; $('calc-parking').textContent=rm(rt.fare.parkingCents);
     $('calc-vehicle-cost').textContent=rm(rt.fare.vehicleCostCents);
     $('calc-transport-fare').textContent = rm(rt.fare.transportFare);
     $('calc-exact-total').textContent = rm(rt.fare.exactTotal);
@@ -3457,13 +3476,11 @@
     return state.dropoff ? [state.dropoff,...extras] : extras;
   }
   function passengerChargeLines(f){
-    const tollsParking=(f.effectiveTollCents||0)+(f.parkingCents||0);
-    const tripFare=f.customerTotal-(f.standbyCharge||0)-(f.returnLegFare||0)-(f.stopFee||0)-tollsParking;
+    const tolls=f.effectiveTollCents||0;
+    const tripFare=f.customerTotal-(f.stopFee||0)-tolls;
     const lines=[['Trip fare',tripFare]];
     if(f.stopFee>0) lines.push(['Extra stops ('+f.stopCount+' x RM4)',f.stopFee]);
-    if(f.standbyCharge>0) lines.push(['Driver wait ('+f.standbyMins+' mins)',f.standbyCharge]);
-    if(f.returnLegFare>0) lines.push(['Return trip fare',f.returnLegFare]);
-    if(tollsParking>0) lines.push([f.effectiveTollCents>0&&f.parkingCents>0?'Tolls & parking':(f.parkingCents>0?'Parking':'Highway tolls'),tollsParking]);
+    if(tolls>0) lines.push(['Highway tolls',tolls]);
     return lines;
   }
   function buildCustomerQuote() {
@@ -3874,7 +3891,10 @@
       check('Best route score penalises slow short route',
         routeScore({ fare: { customerTotal: 42800 }, durationMin: 260 }) >
         routeScore({ fare: { customerTotal: 45000 }, durationMin: 200 }));
-      check('API key sanitizer rejects junk and accepts key shape',
+      check('Airport guard rejects bus terminal', !isAirportName('Terminal 1, TBS Bus Station') && !isAirportName('Jalan Airport, Klang'));
+    check('Airport guard accepts KLIA and Penang Airport', isAirportName('KLIA Terminal 1, Sepang') && isAirportName('Penang International Airport (PEN)'));
+    check('Urban zone Bukit Bintang map pin', calcFare(10, { title: 'Kapar Town', lat: 3.138, lng: 101.375 }, { title: 'Jalan Alor', lat: 3.1478, lng: 101.7132 }).urbanSurcharge === 300);
+    check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
     } catch (err) {
@@ -3912,13 +3932,12 @@
   const recalcIfRouted = () => { if (state.routes.length) recalculateCurrentRoutes(); };
   $('bkAdults').onchange = () => { paxValid(); recalcIfRouted(); };
   $('bkChildren').onchange = () => { paxValid(); recalcIfRouted(); };
-  const AIRPORT_RE=/airport|klia|terminal\s*[12]|\b(SZB|PEN|LGK|BKI|KCH|JHB)\b/i;
   function isAirportTrip(){
-    return AIRPORT_RE.test(state.pickup?.title||'') || AIRPORT_RE.test(state.dropoff?.title||'') ||
-      state.vias.some(v=>AIRPORT_RE.test(v.title||''));
+    return isAirportName(state.pickup?.title) || isAirportName(state.dropoff?.title) ||
+      state.vias.some(v=>isAirportName(v.title));
   }
   function airportDirection(){
-    return AIRPORT_RE.test(state.pickup?.title||'') ? 'Arrival' : 'Departure';
+    return isAirportName(state.pickup?.title) ? 'Arrival' : 'Departure';
   }
   // Bezza boot: 508L, up to 6 travel bags. Usable volume model (litres, incl. packing loss):
   const LUG_LITRES={ luggageLarge:140, luggageMedium:95, luggageSmall:55 };
