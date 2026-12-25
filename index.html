@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://js.api.here.com; style-src 'self' 'unsafe-inline' https://js.api.here.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.hereapi.com https://*.here.com; worker-src blob:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="application-version" content="9.1.23">
+<meta name="application-version" content="9.1.24">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.23</title>
+<title>Rideshare MY Booking v9.1.24</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -937,7 +937,7 @@ body.nav-live #live-nav-ui{display:block}
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.23 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.24 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -957,7 +957,7 @@ body.nav-live #live-nav-ui{display:block}
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.23</span>
+      <span class="version" id="app-version">v9.1.24</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1239,8 +1239,8 @@ body.nav-live #live-nav-ui{display:block}
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.23 -> v9.1.23 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.23';
+  // (v9.1.24 -> v9.1.24 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.24';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -3262,15 +3262,27 @@ body.nav-live #live-nav-ui{display:block}
       const departureTime = encodeURIComponent((bkWhen && !isNaN(bkWhen) && bkWhen > new Date() ? bkWhen : new Date()).toISOString());
 
       // Max out HERE Routing v8 toll engine: request tolls, MYR currency, and live departureTime
-      const baseUrl = `https://router.hereapi.com/v8/routes?transportMode=car&origin=${origin}&destination=${dest}${viaParams}&return=summary,polyline,tolls,turnByTurnActions,instructions&currency=MYR&departureTime=${departureTime}&apiKey=${HERE_API_KEY}`;
+      const baseUrl = `https://router.hereapi.com/v8/routes?transportMode=car&origin=${origin}&destination=${dest}${viaParams}&return=summary,polyline,tolls,turnByTurnActions&currency=MYR&departureTime=${departureTime}&apiKey=${HERE_API_KEY}`;
 
       const reqPromises = [
         fetch(`${baseUrl}&alternatives=6`, { signal: ctrl.signal }),
         fetch(`${baseUrl}&avoid[features]=tollRoad`, { signal: ctrl.signal }).catch(() => null)
       ];
 
-      const [mainRes, tollFreeRes] = await Promise.all(reqPromises);
-      if (!mainRes.ok) throw new Error('HERE Routing HTTP ' + mainRes.status);
+      let [mainRes, tollFreeRes] = await Promise.all(reqPromises);
+      if (!mainRes.ok && mainRes.status === 400) {
+        // Guidance params must never break fare calculation: retry plain.
+        const plainUrl = baseUrl.replace(',turnByTurnActions', '');
+        [mainRes, tollFreeRes] = await Promise.all([
+          fetch(`${plainUrl}&alternatives=6`, { signal: ctrl.signal }),
+          fetch(`${plainUrl}&avoid[features]=tollRoad`, { signal: ctrl.signal }).catch(() => null)
+        ]);
+      }
+      if (!mainRes.ok) {
+        let detail = '';
+        try { const e = await mainRes.clone().json(); detail = e.title || e.cause || e.detail || ''; } catch {}
+        throw new Error('HERE Routing HTTP ' + mainRes.status + (detail ? ' · ' + detail : ''));
+      }
       const mainData = await mainRes.json();
 
       processed = processHereRoutes(mainData.routes || [], activeVias, { isTollFreeCandidate: false });
@@ -3739,7 +3751,7 @@ body.nav-live #live-nav-ui{display:block}
       if(!stops.length) return;
       const finalDest=stops[stops.length-1], mids=stops.slice(0,-1);
       const via=mids.map(v=>`&via=${v.lat},${v.lng}!stopDuration=0`).join('');
-      const url=`https://router.hereapi.com/v8/routes?transportMode=car&origin=${fix.lat},${fix.lng}&destination=${finalDest.lat},${finalDest.lng}${via}&return=summary,polyline,tolls,turnByTurnActions,instructions&currency=MYR&departureTime=${encodeURIComponent(new Date().toISOString())}&apiKey=${HERE_API_KEY}`;
+      const url=`https://router.hereapi.com/v8/routes?transportMode=car&origin=${fix.lat},${fix.lng}&destination=${finalDest.lat},${finalDest.lng}${via}&return=summary,polyline,tolls,turnByTurnActions&currency=MYR&departureTime=${encodeURIComponent(new Date().toISOString())}&apiKey=${HERE_API_KEY}`;
       const res=await fetch(url); if(!res.ok) throw new Error('HTTP '+res.status);
       const data=await res.json(); const raw=(data.routes||[])[0]; if(!raw) throw new Error('No route');
       const pts=[]; (raw.sections||[]).forEach(sec=>{ if(sec.polyline && typeof H!=='undefined'){
@@ -4318,6 +4330,7 @@ body.nav-live #live-nav-ui{display:block}
     check('gmapsCoord rejects invalid coordinates', gmapsCoord({lat:999,lng:101}) === '' && gmapsCoord({lat:3.1,lng:101.4}) === '3.1,101.4');
     check('dedupe never duplicates best=fastest route', (() => { const mk=(d,t,toll)=>({distanceKm:d,durationMin:t,isTollFreeRoute:false,fare:{customerTotal:6000,tollCents:toll}}); const a=mk(41.8,50,221),b=mk(41.0,50,760),c=mk(44.9,64,0); c.isTollFreeRoute=true; const out=filterNearDuplicateRoutes([a,b,c],1.0,5); return out.length===3 && new Set(out).size===3; })());
     check('recommended routes capped at best+cheapest+fastest', (() => { const mk=(fare,t)=>({durationMin:t,fare:{customerTotal:fare}}); const rs=[mk(6500,50),mk(6500,50),mk(6900,50),mk(6700,60),mk(7000,64),mk(6300,70)]; const p=pickRecommendedIndexes(rs,0); return p.length===3 && p.includes(0) && p.includes(5); })());
+    check('routing request never combines turnByTurnActions+instructions', !document.documentElement.innerHTML.includes('turnByTurnActions'+',instructions'));
     check('live nav snap progress and cross-track', (() => { const pts=[{lat:3.1,lng:101.4},{lat:3.1,lng:101.41},{lat:3.11,lng:101.41}]; const cum=buildCum(pts); const on=snapToRoute(pts,cum,{lat:3.1,lng:101.405}); const off=snapToRoute(pts,cum,{lat:3.101,lng:101.405}); return on.crossM<5 && on.alongM>400 && on.alongM<700 && off.crossM>90; })());
     check('live nav action parser offsets across sections', (() => { const raw={sections:[{summary:{length:1000},turnByTurnActions:[{action:'depart',offset:0,length:400,instruction:'Head east'},{action:'turn',direction:'left',offset:400,length:600,nextRoad:{name:[{value:'Jalan Meru'}]}}]},{summary:{length:500},turnByTurnActions:[{action:'arrive',offset:500,instruction:'Arrive'}]}]}; const a=parseNavActions(raw); return a.length===3 && a[1].alongM===400 && a[1].text.includes('Jalan Meru') && a[2].alongM===1500; })());
     check('live nav next maneuver and arrow', (() => { const acts=[{alongM:100,action:'turn',direction:'right',text:'Turn right'},{alongM:900,action:'arrive',text:'Arrive'}]; return nextManeuver(acts,150).alongM===900 && maneuverArrow(acts[0])==='➡️' && fmtNavDist(1500)==='1.5 km'; })());
