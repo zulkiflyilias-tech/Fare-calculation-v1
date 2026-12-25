@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.0.1">
+<meta name="application-version" content="9.0.2">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver, and offline fare estimate.">
 <title>Rideshare MY Booking</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
@@ -877,7 +877,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.0.1 consolidated booking */
+  /* v9.0.2 consolidated booking */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -927,7 +927,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.0.1 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version">CONSOLIDATED v9.0.2 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1087,6 +1087,7 @@
         <div class="detail-row total-bold"><span>Customer quotation (rounded, incl. tolls &amp; charges)</span><span id="calc-customer-total" style="color:#fff">RM 0.00</span></div>
         <div class="detail-row"><span>Admin commission (on fare)</span><span id="calc-deduction">RM 0.00</span></div>
         <div class="detail-row driver-net-highlight"><span>Driver net collection (incl. tolls)</span><span id="driver-net-fare">RM 0.00</span></div>
+        <div class="detail-row driver-net-highlight"><span>Driver balance after tolls, parking &amp; vehicle cost</span><span id="driver-balance-fare">RM 0.00</span></div>
         <p class="detail-note" id="fare-policy-note"></p>
       </details>
 
@@ -1113,13 +1114,14 @@
         <label class="setting-field">Urban / POI surcharge (RM)<input class="setting-input" id="setting-urban" type="number" min="0" step="0.50"></label>
         <label class="setting-field">Highland surcharge (RM)<input class="setting-input" id="setting-hill" type="number" min="0" step="0.50"></label>
         <label class="setting-field">Admin commission (%)<input class="setting-input" id="setting-admin-percent" type="number" min="0" max="100" step="0.5"></label>
-        <label class="setting-field">Flat commission fee (RM)<input class="setting-input" id="setting-admin-min" type="number" min="0" step="0.10"></label>
+        <label class="setting-field">Minimum commission (RM)<input class="setting-input" id="setting-admin-min" type="number" min="0" step="0.10"></label>
+        <label class="setting-field">Maximum commission (RM)<input class="setting-input" id="setting-admin-max" type="number" min="0" step="0.50"></label>
         <label class="setting-field">
           Fare rounding
           <select class="setting-input" id="setting-rounding">
-            <option value="100">Round up to RM1</option>
-            <option value="50">Round up to RM0.50</option>
-            <option value="10">Round up to RM0.10</option>
+            <option value="100">Nearest RM1</option>
+            <option value="50">Nearest RM0.50</option>
+            <option value="10">Nearest RM0.10</option>
             <option value="1">Exact sen</option>
           </select>
         </label>
@@ -1178,7 +1180,7 @@
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
   const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.0.1 win-win fare rule (all money in sen):
+  // v9.0.2 win-win fare rule (all money in sen):
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
@@ -1586,7 +1588,7 @@
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.1: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.2: customers always get published rates
     pickup: null,
     dropoff: null,
     vias: [],
@@ -1806,6 +1808,7 @@
       hillSurcharge: money('hillSurcharge', 0, 1000000),
       adminPercent: number('adminPercent', 0, 100),
       adminMinimum: money('adminMinimum', 0, 1000000),
+      adminMaximum: money('adminMaximum', 0, 1000000),
       roundingUnit: allowedRounding.includes(rounding) ? rounding : DEFAULT_SETTINGS.roundingUnit,
       offlineRoadFactor: number('offlineRoadFactor', 1.0, 2.0)
     };
@@ -2858,18 +2861,19 @@
     const longHaul = !returnTrip && !isAirport && km > 40 ? Math.round((km - 40) * s.returnPerKm) : 0;
     const transportFare = Math.max(s.minimumFare, Math.round(baseFare + distanceFare + trafficCharge + passengerCharge + luggageCharge + hillSurcharge + urbanSurcharge + airportSurcharge + longHaul + standbyCharge + returnLegFare + pickupWaitCharge));
     const safeTollCents = Math.max(0, Math.round(Number(tollCents) || 0));
-    const exactTotal = transportFare + safeTollCents + parkingCents;
+    const effectiveTollCents = safeTollCents * (returnTrip?2:1);
+    const exactTotal = transportFare + effectiveTollCents + parkingCents;
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
     const commissionBase = baseFare + distanceFare + returnLegFare;
-    const requestedDeduction = Math.min(1200, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
+    const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
     const vehicleCostCents = Math.round(km * (returnTrip?2:1) * 48);
     return { baseFare, distanceFare, trafficCharge, extraMinutes: Math.round(extraMinutes*10)/10,
       passengerCharge, luggageCharge, luggagePoints, hillSurcharge, urbanSurcharge,
-      airportSurcharge, isAirport, longHaul, standbyMins, standbyCharge, returnTrip, returnLegFare, pickupWaitCharge, parkingCents, vehicleCostCents, driverBalanceCents: driverGross - safeTollCents - parkingCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
+      airportSurcharge, isAirport, longHaul, standbyMins, standbyCharge, returnTrip, returnLegFare, pickupWaitCharge, parkingCents, effectiveTollCents, vehicleCostCents, driverBalanceCents: driverGross - effectiveTollCents - parkingCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
       exactTotal, roundingAdjustment, tollCents: safeTollCents, customerTotal, deduction, driverGross,
       effectivePerKmCents: km > 0 ? Math.round((customerTotal - safeTollCents) / km) : 0 };
   }
@@ -3156,7 +3160,7 @@
     const isManual = state.manualTollCents != null;
 
     countEl.textContent = isManual ? 'manual' : String(plazas.length);
-    totalEl.textContent = rm(activeTollCents);
+    totalEl.textContent = rm(rt.fare?.effectiveTollCents ?? activeTollCents) + (rt.fare?.returnTrip ? ' (return x2)' : '');
     plazaListEl.innerHTML = '';
 
     if (isManual) {
@@ -3235,9 +3239,10 @@
     $('calc-customer-total').textContent = rm(rt.fare.customerTotal);
     $('calc-deduction').textContent = rm(rt.fare.deduction);
     $('driver-net-fare').textContent = rm(rt.fare.driverGross);
+    $('driver-balance-fare').textContent = rm(rt.fare.driverBalanceCents);
 
     const s = state.settings;
-    $('fare-policy-note').textContent = `Base ${rm(s.baseFare)} + ${rm(s.rateTier1)}/km (0-15), ${rm(s.rateTier2)}/km (15-40), ${rm(s.rateTier3)}/km (>40) · Traffic ${rm(s.trafficPerMin)}/extra min · Min ${rm(s.minimumFare)} · Effective ${rm(rt.fare.effectivePerKmCents)}/km excl. tolls · Commission ${s.adminPercent}% on fare from RM10.00; tolls excluded, total rounded up last.`;
+    $('fare-policy-note').textContent = `Base ${rm(s.baseFare)} + ${rm(s.rateTier1)}/km (0-15), ${rm(s.rateTier2)}/km (15-40), ${rm(s.rateTier3)}/km (>40) · Traffic ${rm(s.trafficPerMin)}/extra min · Min ${rm(s.minimumFare)} · Effective ${rm(rt.fare.effectivePerKmCents)}/km excl. tolls · Commission ${s.adminPercent}% on base+distance only, min ${rm(s.adminMinimum)}, max ${rm(s.adminMaximum)}; tolls/parking/waiting excluded, total rounded to nearest last.`;
 
     initHereMapIfNeeded();
     if (map && mapGroup && rt.points.length > 1) {
@@ -3353,6 +3358,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
     $('setting-hill').value = centsToRm(s.hillSurcharge);
     $('setting-admin-percent').value = s.adminPercent;
     $('setting-admin-min').value = centsToRm(s.adminMinimum);
+    $('setting-admin-max').value = centsToRm(s.adminMaximum);
     $('setting-rounding').value = String(s.roundingUnit);
     $('setting-offline-road-factor').value = s.offlineRoadFactor.toFixed(2);
     $('setting-here-api-key').value = HERE_API_KEY;
@@ -3419,6 +3425,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
       hillSurcharge: rmToCents(numVal('hill', centsToRm(DEFAULT_SETTINGS.hillSurcharge), 10000)),
       adminPercent: numVal('admin-percent', DEFAULT_SETTINGS.adminPercent, 100),
       adminMinimum: rmToCents(numVal('admin-min', centsToRm(DEFAULT_SETTINGS.adminMinimum), 10000)),
+      adminMaximum: rmToCents(numVal('admin-max', centsToRm(DEFAULT_SETTINGS.adminMaximum), 10000)),
       roundingUnit: Number($('setting-rounding').value),
       offlineRoadFactor: numVal('offline-road-factor', DEFAULT_SETTINGS.offlineRoadFactor, 2)
     });
@@ -3523,6 +3530,13 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
       check('v8 family+luggage 30km', fFam.passengerCharge === 200 && fFam.luggageCharge === 600 && fFam.customerTotal === 5500);
       const fAir = calcFare(80, 'A', 'KLIA', [], 1200, { durationMin: 75, adults: 2, children: 0, luggageLarge: 1, luggageMedium: 1, luggageSmall: 0 });
       check('v8 airport replaces return charge', fAir.airportSurcharge === 1000 && fAir.longHaul === 0);
+      const fWait = calcFare(10,'A','B',[],0,{durationMin:12,standbyMins:60});
+      check('Standby 60 mins = RM26.00', fWait.standbyCharge === 2600);
+      const fWait30 = calcFare(10,'A','B',[],0,{durationMin:12,standbyMins:30});
+      check('Standby 30 mins = RM12.50', fWait30.standbyCharge === 1250);
+      const fRet = calcFare(10,'A','B',[],500,{durationMin:12,returnTrip:1,parkingCents:550});
+      check('Return leg + doubled tolls + parking', fRet.returnLegFare === 1850 && fRet.effectiveTollCents === 1000 && fRet.exactTotal === 5250);
+      check('Commission capped by adminMaximum setting', fare.deduction <= state.settings.adminMaximum);
       check('Commission cannot exceed transport fare', fare.deduction <= fare.transportFare);
       check('Driver collected income is at least 800 cents', fare.driverGross >= 800);
       check('Rounding applies to all-in total incl. tolls', fare.customerTotal % 10 === 0 && fare.exactTotal === fare.transportFare + 450 && fare.roundingAdjustment === fare.customerTotal - fare.exactTotal && fare.driverGross === fare.customerTotal - fare.deduction);
@@ -3675,8 +3689,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
   }
 
 
-  /* ===== v9.0.1 consolidated customer booking (from RideDirect form) ===== */
-  const DRIVER_WHATSAPP = '60108988182';
+  /* ===== v9.0.2 consolidated customer booking (from RideDirect form) ===== */
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
@@ -3802,7 +3815,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
     $('bk-modal').classList.remove('open');
   };
   const DRAFT_KEY='rideshareBookingDraft';
-  const draftFields=['paxName','phoneNum','dateTime','bkAdults','bkChildren'];
+  const draftFields=['paxName','phoneNum','dateTime','bkAdults','bkChildren','standbyMins','returnTrip','pickupWaitMins','parkingRm'];
   function saveDraft(){ try{ const d={luggage:booking.luggage};
     draftFields.forEach(id=>d[id]=$(id).value); localStorage.setItem(DRAFT_KEY,JSON.stringify(d)); }catch(e){} }
   (function restoreDraft(){ try{ const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null'); if(!d) return;
@@ -3820,7 +3833,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
     renderLugCapacity();
     paxValid(); }catch(e){} })();
   $('dateTime').min=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
-  ['standbyMins','returnTrip','pickupWaitMins','parkingRm'].forEach(id=>{ $(id).addEventListener('change',()=>{ if(typeof recalcIfRouted==='function') recalcIfRouted(); }); $(id).addEventListener('input',()=>{ if(typeof recalcIfRouted==='function') recalcIfRouted(); }); });
+  ['standbyMins','returnTrip','pickupWaitMins','parkingRm'].forEach(id=>{ const h=()=>{ saveDraft(); recalcIfRouted(); }; $(id).addEventListener('change',h); $(id).addEventListener('input',h); });
   draftFields.forEach(id=>{ $(id).addEventListener('input',saveDraft); $(id).addEventListener('change',saveDraft); });
   document.querySelectorAll('[data-lug]').forEach(b=>b.addEventListener('click',saveDraft));
   const _bkSend=$('bk-send').onclick;
