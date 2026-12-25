@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.0.2">
+<meta name="application-version" content="9.0.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver, and offline fare estimate.">
 <title>Rideshare MY Booking</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
@@ -877,7 +877,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.0.2 consolidated booking */
+  /* v9.0.4 consolidated booking */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -912,6 +912,12 @@
   #bk-send{background:var(--green);color:#fff}#bk-close{background:#eee}
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
+.timer-row{display:flex;align-items:center;gap:8px;margin:8px 0;flex-wrap:wrap}
+  .timer-display{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;min-width:92px}
+  .timer-btn{border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;background:#ede7f6;color:#4a148c}
+  .timer-btn.primary{background:var(--primary);color:#fff}
+  .timer-btn.stop{background:#25D366;color:#fff}
+  .timer-btn:disabled{opacity:.45;cursor:not-allowed}
 </style>
 <script src="https://js.api.here.com/v3/3.2/mapsjs-core.js" type="text/javascript" charset="utf-8"></script>
 <script src="https://js.api.here.com/v3/3.2/mapsjs-service.js" type="text/javascript" charset="utf-8"></script>
@@ -927,7 +933,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.0.2 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version">CONSOLIDATED v9.0.4 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -994,11 +1000,19 @@
         <div class="bk-note" id="lug-capacity" style="margin-top:8px">Bezza boot 508L: max 6 luggage points (S=1, M=2, L=3). First 3 points free, then RM2/point, max RM6.</div>
       </div>
       <div class="pax-grid">
-        <div class="bk-field"><label for="standbyMins">Driver wait (hospital / meeting)</label>
-          <select id="standbyMins"><option value="0" selected>No waiting</option><option value="15">Wait 15 mins</option><option value="30">Wait 30 mins</option><option value="45">Wait 45 mins</option><option value="60">Wait 1 hour</option><option value="90">Wait 1.5 hours</option><option value="120">Wait 2 hours</option><option value="180">Wait 3 hours</option></select></div>
+        <div class="bk-field"><label for="standbyMins">Driver wait (mins, hospital / meeting)</label>
+          <input id="standbyMins" type="number" min="0" step="1" value="0" inputmode="numeric"></div>
         <div class="bk-field"><label for="returnTrip">Return trip</label>
           <select id="returnTrip"><option value="0" selected>One way</option><option value="1">Return to pickup</option></select></div>
       </div>
+      <div class="timer-row" aria-label="Waiting timer">
+        <span class="timer-display" id="wait-timer-display">00:00:00</span>
+        <button type="button" class="timer-btn primary" id="wait-timer-start">▶ Start wait</button>
+        <button type="button" class="timer-btn" id="wait-timer-pause" disabled>⏸ Pause</button>
+        <button type="button" class="timer-btn stop" id="wait-timer-stop" disabled>⏹ Stop &amp; calculate</button>
+        <button type="button" class="timer-btn" id="wait-timer-reset" disabled>Reset</button>
+      </div>
+      <div class="bk-note" id="wait-timer-note">Start timer when passenger asks driver to wait. Stop to auto-fill waiting minutes and recalculate fare.</div>
       <div class="pax-grid">
         <div class="bk-field"><label for="pickupWaitMins">Pickup waiting (mins)</label><input id="pickupWaitMins" type="number" min="0" step="1" value="0"></div>
         <div class="bk-field"><label for="parkingRm">Parking (RM)</label><input id="parkingRm" type="number" min="0" step="0.50" value="0"></div>
@@ -1180,7 +1194,7 @@
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
   const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.0.2 win-win fare rule (all money in sen):
+  // v9.0.4 win-win fare rule (all money in sen):
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
@@ -1588,7 +1602,7 @@
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.2: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.4: customers always get published rates
     pickup: null,
     dropoff: null,
     vias: [],
@@ -3285,6 +3299,29 @@
     { const b=$('booking-submit'); if(b) b.disabled = false; }
   }
 
+  function normalizeMyPhone(raw){
+    let d=String(raw||'').replace(/\D/g,'');
+    if(d.startsWith('0060')) d=d.slice(2);
+    if(d.startsWith('60')) return d;
+    if(d.startsWith('0')) return '60'+d.slice(1);
+    if(d.startsWith('1')) return '60'+d;
+    return d;
+  }
+  function formatMyPhone(raw){
+    const d=normalizeMyPhone(raw);
+    if(!/^601\d{8,9}$/.test(d)) return String(raw||'').trim();
+    const local=d.slice(2);
+    return '+60 '+local.slice(0,2)+'-'+local.slice(2,5)+' '+local.slice(5);
+  }
+  function passengerChargeLines(f){
+    const tollsParking=(f.effectiveTollCents||0)+(f.parkingCents||0);
+    const tripFare=f.customerTotal-(f.standbyCharge||0)-(f.returnLegFare||0)-tollsParking;
+    const lines=[['Trip fare',tripFare]];
+    if(f.standbyCharge>0) lines.push(['Driver wait ('+f.standbyMins+' mins)',f.standbyCharge]);
+    if(f.returnLegFare>0) lines.push(['Return trip fare',f.returnLegFare]);
+    if(tollsParking>0) lines.push([f.effectiveTollCents>0&&f.parkingCents>0?'Tolls & parking':(f.parkingCents>0?'Parking':'Highway tolls'),tollsParking]);
+    return lines;
+  }
   function buildCustomerQuote() {
     const rt = state.lastCalc;
     if (!rt || !state.pickup || !state.dropoff) return '';
@@ -3292,11 +3329,8 @@
     const viaLines = activeVias.length
       ? '\nStops: ' + activeVias.map((v, i) => `(${i + 1}) ${v.title.split(',')[0]}`).join(' → ')
       : '';
-    return `Rideshare MY Quote
-From: ${state.pickup.title}${viaLines}
-To: ${state.dropoff.title}
-Distance: ${formatDistanceKm(rt.distanceKm)} km (~${rt.durationMin} mins)
-Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
+    const charges=passengerChargeLines(rt.fare).map(([k,v])=>k+': '+(v<0?'-':'')+rm(Math.abs(v))).join('\n');
+    return 'Rideshare MY Quote\nFrom: '+state.pickup.title+viaLines+'\nTo: '+state.dropoff.title+'\nDistance: '+formatDistanceKm(rt.distanceKm)+' km (~'+rt.durationMin+' mins)\n------------------------------------\n*Charge details:*\n'+charges+'\n------------------------------------\n*Total fare including tolls: '+rm(rt.fare.customerTotal)+'*';
   }
 
   const copyCustBtn = $('copy-customer-btn');
@@ -3315,7 +3349,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
   };
   $('whatsapp-customer-btn').onclick = () => {
     const txt = buildCustomerQuote();
-    if (txt) { const ph=($('phoneNum')?.value||'').replace(/\D/g,'').replace(/^0/,'60'); window.open('https://wa.me/'+ph+'?text=' + encodeURIComponent(txt), '_blank', 'noopener,noreferrer'); }
+    if (txt) { const ph=normalizeMyPhone($('phoneNum')?.value||''); window.open('https://wa.me/'+ph+'?text=' + encodeURIComponent(txt), '_blank', 'noopener,noreferrer'); }
   };
 
   $('pin-trip-btn').onclick = () => {
@@ -3689,7 +3723,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
   }
 
 
-  /* ===== v9.0.2 consolidated customer booking (from RideDirect form) ===== */
+  /* ===== v9.0.4 consolidated customer booking (from RideDirect form) ===== */
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
@@ -3773,20 +3807,15 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
     if(isAirportTrip() || booking.luggage.luggageLarge+booking.luggage.luggageMedium+booking.luggage.luggageSmall>0)
       m+=`*Luggage:* ${booking.luggage.luggageLarge} Large, ${booking.luggage.luggageMedium} Medium, ${booking.luggage.luggageSmall} Small\n`;
     m+=`------------------------------------\n*Distance:* ${formatDistanceKm(rt.distanceKm)} km (~${rt.durationMin} mins)\n`;
-    if(rt.fare.trafficCharge>0) m+=`*Traffic charge:* ${rm(rt.fare.trafficCharge)}\n`;
-    if(rt.fare.passengerCharge>0) m+=`*Extra passenger:* ${rm(rt.fare.passengerCharge)}\n`;
-    if(rt.fare.luggageCharge>0) m+=`*Luggage charge:* ${rm(rt.fare.luggageCharge)}\n`;
-    if(rt.fare.airportSurcharge>0) m+=`*Airport surcharge:* ${rm(rt.fare.airportSurcharge)}\n`;
-    if(rt.fare.standbyMins>0) m+=`*Driver wait:* ${rt.fare.standbyMins} mins (${rm(rt.fare.standbyCharge)})\n`;
-    if(rt.fare.returnTrip) m+=`*Return trip:* Yes, return to pickup\n`;
-    if(rt.fare.parkingCents>0) m+=`*Parking:* ${rm(rt.fare.parkingCents)}\n`;
-    m+=`*Total fare including tolls: ${rm(rt.fare.customerTotal)}*`;
+    m+=`------------------------------------\n*Charge details:*\n`;
+    passengerChargeLines(rt.fare).forEach(([k,v])=>{ m+=k+': '+(v<0?'-':'')+rm(Math.abs(v))+'\n'; });
+    m+=`------------------------------------\n*Total fare including tolls: ${rm(rt.fare.customerTotal)}*`;
     return m;
   }
   $('booking-submit').onclick=()=>{
     const d=bookingData();
     if(!d.name) return bkToast('Please enter your full name.');
-    if(!/^(\+?60|0)1\d{8,9}$/.test(d.phone.replace(/[\s-]/g,''))) return bkToast('Please enter a valid Malaysian mobile number.');
+    if(!/^601\d{8,9}$/.test(normalizeMyPhone(d.phone))) return bkToast('Please enter a valid Malaysian mobile number.');
     if(!d.when) return bkToast('Please select date and time.');
     if(new Date($('dateTime').value) < new Date(Date.now()-5*60000))
       return bkToast('Date and time is in the past.');
@@ -3801,8 +3830,9 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
     if(isAirportTrip() || booking.luggage.luggageLarge+booking.luggage.luggageMedium+booking.luggage.luggageSmall>0) rows.push(['Luggage',`${booking.luggage.luggageLarge}L / ${booking.luggage.luggageMedium}M / ${booking.luggage.luggageSmall}S`]);
     if(d.rt.fare.standbyMins>0) rows.push(['Driver wait', d.rt.fare.standbyMins+' mins']);
     if(d.rt.fare.returnTrip) rows.push(['Return trip','Yes']);
-    rows.push(['Distance',`${formatDistanceKm(d.rt.distanceKm)} km (~${d.rt.durationMin} mins)`],
-      ['Total fare including tolls',rm(d.rt.fare.customerTotal)]);
+    rows.push(['Distance',`${formatDistanceKm(d.rt.distanceKm)} km (~${d.rt.durationMin} mins)`]);
+    passengerChargeLines(d.rt.fare).forEach(([k,v])=>rows.push([k,(v<0?'-':'')+rm(Math.abs(v))]));
+    rows.push(['Total fare including tolls',rm(d.rt.fare.customerTotal)]);
     $('bk-modal-body').innerHTML=rows.map(([k,v])=>
       `<div class="bk-row"><span>${escHtml(k)}</span><span>${escHtml(v)}</span></div>`).join('');
     $('bk-modal').classList.add('open');
@@ -3810,7 +3840,7 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
   $('bk-close').onclick=()=>$('bk-modal').classList.remove('open');
   $('bk-modal').addEventListener('click',e=>{ if(e.target.id==='bk-modal') e.target.classList.remove('open'); });
   $('bk-send').onclick=()=>{
-    window.open('https://wa.me/'+(bookingData().phone.replace(/\D/g,'').replace(/^0/,'60'))+'?text='+
+    window.open('https://wa.me/'+(normalizeMyPhone(bookingData().phone))+'?text='+
       encodeURIComponent(buildBookingMessage()),'_blank','noopener,noreferrer');
     $('bk-modal').classList.remove('open');
   };
@@ -3835,6 +3865,29 @@ Total fare including tolls: ${rm(rt.fare.customerTotal)}`;
   $('dateTime').min=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
   ['standbyMins','returnTrip','pickupWaitMins','parkingRm'].forEach(id=>{ const h=()=>{ saveDraft(); recalcIfRouted(); }; $(id).addEventListener('change',h); $(id).addEventListener('input',h); });
   draftFields.forEach(id=>{ $(id).addEventListener('input',saveDraft); $(id).addEventListener('change',saveDraft); });
+  $('phoneNum').addEventListener('blur',()=>{ const v=$('phoneNum').value.trim(); if(v){ $('phoneNum').value=formatMyPhone(v); saveDraft(); } });
+  (function(){
+    let elapsedMs=0, startedAt=null, tick=null;
+    const disp=$('wait-timer-display'), note=$('wait-timer-note');
+    const btns={start:$('wait-timer-start'),pause:$('wait-timer-pause'),stop:$('wait-timer-stop'),reset:$('wait-timer-reset')};
+    const fmt=ms=>{ const sec=Math.floor(ms/1000); const h=String(Math.floor(sec/3600)).padStart(2,'0'),m=String(Math.floor(sec%3600/60)).padStart(2,'0'),x=String(sec%60).padStart(2,'0'); return h+':'+m+':'+x; };
+    const render=()=>{ disp.textContent=fmt(elapsedMs+(startedAt?Date.now()-startedAt:0)); };
+    const setBtns=()=>{ const running=!!startedAt, has=elapsedMs>0||running;
+      btns.start.disabled=running; btns.start.textContent=elapsedMs>0&&!running?'▶ Resume wait':'▶ Start wait';
+      btns.pause.disabled=!running; btns.stop.disabled=!has; btns.reset.disabled=!has; };
+    btns.start.onclick=()=>{ if(startedAt) return; startedAt=Date.now(); tick=setInterval(render,250); render(); setBtns();
+      note.textContent='Timer running. First 5 mins free, then standby rate applies.'; };
+    btns.pause.onclick=()=>{ if(!startedAt) return; elapsedMs+=Date.now()-startedAt; startedAt=null; clearInterval(tick); render(); setBtns();
+      note.textContent='Timer paused at '+fmt(elapsedMs)+'. Resume or stop to calculate.'; };
+    btns.stop.onclick=()=>{ if(startedAt){ elapsedMs+=Date.now()-startedAt; startedAt=null; clearInterval(tick); }
+      const mins=Math.ceil(elapsedMs/60000);
+      $('standbyMins').value=mins; saveDraft(); recalcIfRouted(); render(); setBtns();
+      note.textContent='Waiting stopped: '+fmt(elapsedMs)+' = '+mins+' min(s) applied. Fare recalculated.';
+      bkToast('Driver wait '+mins+' min(s) applied to fare.'); };
+    btns.reset.onclick=()=>{ elapsedMs=0; startedAt=null; clearInterval(tick); render(); setBtns();
+      note.textContent='Timer reset. Waiting minutes in fare unchanged until you stop a new timer.'; };
+    render(); setBtns();
+  })();
   document.querySelectorAll('[data-lug]').forEach(b=>b.addEventListener('click',saveDraft));
   const _bkSend=$('bk-send').onclick;
   $('bk-send').onclick=()=>{ _bkSend(); try{ localStorage.removeItem(DRAFT_KEY); }catch(e){} };
