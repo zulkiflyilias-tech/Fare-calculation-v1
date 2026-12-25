@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.5</title>
+<title>Rideshare MY Booking v9.1.6</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -926,7 +926,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.5</span>
+      <span class="version" id="app-version">v9.1.6</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1017,7 +1017,7 @@
 
     <div id="route-selector-container" aria-label="Available routes">
       <div class="route-selector-header">
-        <span>Routes Sorted by Distance (km)</span>
+        <span>Routes Sorted by Best (fare + time)</span>
         <span id="route-count-badge"></span>
       </div>
       <div id="route-options-list"></div>
@@ -1172,8 +1172,8 @@
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.5 -> v9.1.6 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.5';
+  // (v9.1.6 -> v9.1.6 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.6';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -2916,9 +2916,16 @@
       { key: 'link road', name: 'Plaza Tol Bandar Cassia Link Road', system: 'Penang 2nd Bridge (E28)', cents: 60, a: { lat: 5.2334, lng: 100.4534 }, b: { lat: 5.2291, lng: 100.4371 } }
     ];
     if (Array.isArray(routePoints) && routePoints.length > 1) {
-      const nearRoute = pt => routePoints.some(rp => (haversineKm(rp.lat, rp.lng, pt.lat, pt.lng) ?? 1e9) <= 2.5);
+      const nearRoute = (pt, km = 6) => routePoints.some(rp => (haversineKm(rp.lat, rp.lng, pt.lat, pt.lng) ?? 1e9) <= km);
+      // Real plaza coordinates (OSM): Assam Jawa 3.3134,101.3738;
+      // Teluk Intan 3.9416,100.9938; Bandar Cassia 5.2334,100.4534.
+      // Route passing all three is on WCE corridor; PLUS route passes none
+      // of Assam Jawa / Teluk Intan, so no false segment addition.
+      const onWceCorridor = nearRoute({ lat: 3.3134, lng: 101.3738 }) &&
+        nearRoute({ lat: 3.9416, lng: 100.9938 }) &&
+        nearRoute({ lat: 5.2334, lng: 100.4534 });
       corridorSegments.forEach(seg => {
-        if (!nearRoute(seg.a) || !nearRoute(seg.b)) return;
+        if (!onWceCorridor) return;
         // Actual gazetted fare overrides a differing HERE segment value
         const hereSeg = plazas.find(p => (p.name || '').toLowerCase().includes(seg.key) && (Number(p.cents) || 0) <= 1000 && !/link road/i.test(p.name || ''));
         if (hereSeg && seg.key !== 'link road') hereSeg.cents = seg.cents;
@@ -3027,7 +3034,7 @@
           line.eachLatLngAlt((lat, lng) => points.push({ lat, lng }));
         }
       });
-      const tollInfo = applyPassThroughOverrides(extractHereRouteTolls(r, state.tollPaymentPref), [state.pickup, state.dropoff, ...activeVias], points);
+      const tollInfo = applyPassThroughOverrides(extractHereRouteTolls(r, state.tollPaymentPref), [state.pickup, ...activeVias, state.dropoff], points);
       const effectiveTollCents = state.manualTollCents != null ? state.manualTollCents : tollInfo.totalCents;
       const fare = calcFare(distanceKm, state.pickup, state.dropoff, activeVias, effectiveTollCents, { durationMin: Math.round(durationS / 60), stopCount: activeVias.length });
       return {
@@ -3501,7 +3508,7 @@
     const activeVias = state.vias.filter(v => v.lat != null && v.lng != null);
     state.routes.forEach(rt => {
       if (rt.rawRoute) {
-        rt.tollInfo = applyPassThroughOverrides(extractHereRouteTolls(rt.rawRoute, state.tollPaymentPref), [state.pickup, state.dropoff, ...activeVias], rt.points || []);
+        rt.tollInfo = applyPassThroughOverrides(extractHereRouteTolls(rt.rawRoute, state.tollPaymentPref), [state.pickup, ...activeVias, state.dropoff], rt.points || []);
       }
       const tollCents = getActiveTollCentsForRoute(rt);
       rt.fare = calcFare(rt.distanceKm, state.pickup, state.dropoff, activeVias, tollCents, { durationMin: rt.durationMin, stopCount: activeVias.length });
@@ -3814,8 +3821,7 @@
         genericNoLoc.totalCents === 210 && genericNoLoc.plazas.length === 1);
       const meruPt = { title: 'Pangsapuri Impian Meru', lat: 3.1374, lng: 101.4280 };
       const penPt = { title: 'Penang International Airport (PEN)', lat: 5.2971, lng: 100.2654 };
-      const wceRoutePts = [meruPt, { lat: 3.1364, lng: 101.3918 }, { lat: 3.3044, lng: 101.3148 },
-        { lat: 3.8844, lng: 100.9448 }, { lat: 4.0144, lng: 101.0348 }, { lat: 4.1344, lng: 100.7448 },
+      const wceRoutePts = [meruPt, { lat: 3.3134, lng: 101.3738 }, { lat: 3.9416, lng: 100.9938 },
         { lat: 4.7944, lng: 100.7248 }, { lat: 5.2334, lng: 100.4534 }, { lat: 5.2291, lng: 100.4371 }, penPt];
       const wceOut = applyPassThroughOverrides({ totalCents: 1886, plazas: [
         { name: 'Plaza Tol Lekir', system: 'WCE (E32)', cents: 1312 },
