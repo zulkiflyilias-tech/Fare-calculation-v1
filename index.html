@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.12</title>
+<title>Rideshare MY Booking v9.1.13</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -912,7 +912,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.12 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.13 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -932,7 +932,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.12</span>
+      <span class="version" id="app-version">v9.1.13</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1055,6 +1055,7 @@
         <div class="detail-row" id="airport-row" style="display:none"><span>Airport surcharge</span><span id="calc-airport">RM 0.00</span></div>
         <div class="detail-row" id="urban-surcharge-row" style="display:none"><span>Urban / POI surcharge</span><span id="calc-urban-surcharge">RM 0.00</span></div>
         <div class="detail-row" id="hill-surcharge-row" style="display:none"><span>Highland surcharge</span><span id="calc-hill-surcharge">RM 0.00</span></div>
+        <div class="detail-row" id="stop-fee-row" style="display:none"><span id="calc-stop-fee-label">Extra stops</span><span id="calc-stop-fee">RM 0.00</span></div>
         <div class="detail-row" id="long-haul-incentive-row" style="display:none"><span>Return contribution (above 40 km)</span><span id="calc-long-haul-incentive">RM 0.00</span></div>
         <div class="detail-row" id="standby-row" style="display:none"><span>Driver standby waiting</span><span id="calc-standby">RM 0.00</span></div>
         <div class="detail-row" id="return-leg-row" style="display:none"><span>Return leg (base + distance)</span><span id="calc-return-leg">RM 0.00</span></div>
@@ -1178,8 +1179,8 @@
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.12 -> v9.1.12 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.12';
+  // (v9.1.13 -> v9.1.13 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.13';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -3365,6 +3366,9 @@
     $('calc-urban-surcharge').textContent = rm(rt.fare.urbanSurcharge);
     $('hill-surcharge-row').style.display = rt.fare.hillSurcharge > 0 ? 'flex' : 'none';
     $('calc-hill-surcharge').textContent = rm(rt.fare.hillSurcharge);
+    $('stop-fee-row').style.display = rt.fare.stopFee > 0 ? 'flex' : 'none';
+    $('calc-stop-fee-label').textContent = 'Extra stops (' + rt.fare.stopCount + ' x RM4)';
+    $('calc-stop-fee').textContent = rm(rt.fare.stopFee);
     $('long-haul-incentive-row').style.display = rt.fare.longHaul > 0 ? 'flex' : 'none';
     $('calc-long-haul-incentive').textContent = rm(rt.fare.longHaul);
     $('standby-row').style.display = rt.fare.standbyCharge>0?'flex':'none'; $('calc-standby').textContent=rm(rt.fare.standbyCharge);
