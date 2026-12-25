@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.16</title>
+<title>Rideshare MY Booking v9.1.17</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -903,6 +903,14 @@
   .lug-ctl span{font-weight:900;font-size:16px}
   #booking-submit{width:100%;border:0;border-radius:12px;padding:14px;background:var(--green);color:#fff;font-weight:900;font-size:15px;cursor:pointer;margin:10px 0 4px}
   #booking-submit:disabled{opacity:.55}
+.nav-handoff{margin-top:12px;border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:10px}
+.nav-handoff h4{margin:0 0 8px;font-size:13px}
+.nav-handoff .nav-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nav-btn{border:0;border-radius:10px;padding:12px 8px;background:#1a73e8;color:#fff;font-weight:800;font-size:13px;cursor:pointer}
+.nav-btn:active{transform:scale(.98)}
+.nav-btn.next{grid-column:1/-1;background:#f57c00}
+.nav-btn small{display:block;font-weight:600;opacity:.9;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-reset{margin-top:8px;background:none;border:0;color:inherit;opacity:.75;font-size:12px;text-decoration:underline;cursor:pointer;padding:2px}
   .bk-modal{display:none;position:fixed;inset:0;background:#0009;z-index:99;align-items:center;justify-content:center;padding:16px}
   .bk-modal.open{display:flex}.bk-modal-card{background:#fff;border-radius:16px;max-width:480px;width:100%;max-height:90vh;overflow:auto;padding:18px}
   .bk-modal-card h3{margin:0 0 10px}.bk-row{display:flex;justify-content:space-between;gap:14px;padding:6px 0;border-bottom:1px solid #eee;font-size:13.5px}
@@ -912,7 +920,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.16 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.17 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -932,7 +940,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.16</span>
+      <span class="version" id="app-version">v9.1.17</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1087,6 +1095,15 @@
         <button class="share-btn secondary" id="share-btn" type="button">📋 Copy Driver Log</button>
         <button class="share-btn whatsapp-full" id="whatsapp-customer-btn" type="button">📲 Send Quote via WhatsApp</button>
       </div>
+      <div class="nav-handoff" id="nav-handoff">
+        <h4>🧭 Driver navigation (Google Maps)</h4>
+        <div class="nav-grid">
+          <button class="nav-btn" id="nav-pickup-btn" type="button">Navigate pickup<small id="nav-pickup-label"></small></button>
+          <button class="nav-btn" id="nav-destination-btn" type="button">Navigate destination<small id="nav-destination-label"></small></button>
+          <button class="nav-btn next" id="nav-next-btn" type="button">Navigate next stop<small id="nav-next-label"></small></button>
+        </div>
+        <button class="nav-reset" id="nav-reset-btn" type="button">Reset next stop to Destination 1</button>
+      </div>
     </section>
 
     <details id="settings-panel">
@@ -1175,8 +1192,8 @@
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.16 -> v9.1.16 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.16';
+  // (v9.1.17 -> v9.1.17 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.17';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -1629,6 +1646,7 @@
     routeListExpanded: false,
     activeField: 'pickup',
     lastCalc: null,
+    nextStopIndex: 0,
     pendingConfirm: null,
     fetchAbortCtrl: null,
     userGeo: null,
@@ -3112,7 +3130,7 @@
   }
 
   function invalidateFare(){
-    state.lastCalc = null; state.routes = [];
+    state.lastCalc = null; state.routes = []; state.nextStopIndex = 0;
     el.resultCard.style.display = 'none'; el.routeBox.style.display = 'none';
     const b = $('booking-submit'); if (b) b.disabled = true;
   }
@@ -3455,8 +3473,45 @@
     }
     state.lastCalc = rt;
     { const b=$('booking-submit'); if(b) b.disabled = false; }
+    renderNavHandoff();
   }
 
+  // One-tap navigation handoff: Google Maps directions links, no API key.
+  // Pickup leg omits origin so Google uses the driver's current location.
+  const gmapsCoord = pt => pt && pt.lat != null && pt.lng != null ? pt.lat + ',' + pt.lng : '';
+  function gmapsDirUrl(origin, destination, waypoints = []) {
+    const p = new URLSearchParams({ api: '1', travelmode: 'driving', destination: gmapsCoord(destination) });
+    if (origin) p.set('origin', gmapsCoord(origin));
+    const wp = waypoints.map(gmapsCoord).filter(Boolean);
+    if (wp.length) p.set('waypoints', wp.join('|'));
+    return 'https://www.google.com/maps/dir/?' + p.toString();
+  }
+  function navStops() { return destinationList(); }
+  function renderNavHandoff() {
+    const stops = navStops();
+    if (state.nextStopIndex >= stops.length) state.nextStopIndex = 0;
+    const short = pt => pt ? String(pt.title || '').split(',')[0] : '';
+    const set = (id, txt) => { const n = $(id); if (n) n.textContent = txt; };
+    set('nav-pickup-label', short(state.pickup));
+    set('nav-destination-label', stops.length > 1 ? 'All ' + stops.length + ' destinations' : short(stops[0]));
+    const next = stops[state.nextStopIndex];
+    set('nav-next-label', next ? 'Destination ' + (state.nextStopIndex + 1) + ': ' + short(next) : '');
+    const nb = $('nav-next-btn'); if (nb) nb.style.display = stops.length > 1 ? '' : 'none';
+    const rb = $('nav-reset-btn'); if (rb) rb.style.display = stops.length > 1 ? '' : 'none';
+  }
+  const openNav = url => window.open(url, '_blank', 'noopener,noreferrer');
+  $('nav-pickup-btn').onclick = () => { if (state.pickup) openNav(gmapsDirUrl(null, state.pickup)); };
+  $('nav-destination-btn').onclick = () => {
+    const stops = navStops(); if (!stops.length) return;
+    openNav(gmapsDirUrl(state.pickup, stops[stops.length - 1], stops.slice(0, -1)));
+  };
+  $('nav-next-btn').onclick = () => {
+    const stops = navStops(); const target = stops[state.nextStopIndex]; if (!target) return;
+    openNav(gmapsDirUrl(null, target));
+    state.nextStopIndex = Math.min(state.nextStopIndex + 1, stops.length - 1);
+    renderNavHandoff();
+  };
+  $('nav-reset-btn').onclick = () => { state.nextStopIndex = 0; renderNavHandoff(); };
   function normalizeMyPhone(raw){
     let d=String(raw||'').replace(/\D/g,'');
     if(d.startsWith('0060')) d=d.slice(2);
@@ -3894,6 +3949,7 @@
       check('Airport guard rejects bus terminal', !isAirportName('Terminal 1, TBS Bus Station') && !isAirportName('Jalan Airport, Klang'));
     check('Airport guard accepts KLIA and Penang Airport', isAirportName('KLIA Terminal 1, Sepang') && isAirportName('Penang International Airport (PEN)'));
     check('Urban zone Bukit Bintang map pin', calcFare(10, { title: 'Kapar Town', lat: 3.138, lng: 101.375 }, { title: 'Jalan Alor', lat: 3.1478, lng: 101.7132 }).urbanSurcharge === 300);
+    check('Google Maps handoff URL has origin, waypoint, destination', (() => { const u = gmapsDirUrl({lat:3.1,lng:101.4}, {lat:3.2,lng:101.7}, [{lat:3.15,lng:101.6}]); return u.includes('origin=3.1%2C101.4') && u.includes('waypoints=3.15%2C101.6') && u.includes('destination=3.2%2C101.7'); })());
     check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
