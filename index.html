@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.0.7">
+<meta name="application-version" content="9.0.8">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver, and offline fare estimate.">
 <title>Rideshare MY Booking</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
@@ -877,7 +877,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.0.7 consolidated booking */
+  /* v9.0.8 consolidated booking */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -933,7 +933,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.0.7 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version">CONSOLIDATED v9.0.8 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -963,21 +963,21 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
         <div id="pickup-suggestions" class="suggestions" role="listbox"></div>
       </div>
 
-      <div id="via-list" class="via-list"></div>
-
+      
       <div class="swap-divider">
         <button class="swap-btn" id="swap-locations-btn" title="Swap pickup and drop-off" aria-label="Swap pickup and drop-off">⇅</button>
-        <button class="add-stop-btn" id="add-via-btn" type="button" title="Add intermediate stop">+ Add Stop (max 4)</button>
-      </div>
+              </div>
 
-      <label class="route-label" for="dropoff">To destination *</label>
+      <label class="route-label" for="dropoff">Destination *</label>
       <div class="input-container">
-        <input class="location-input" type="text" id="dropoff" placeholder="To destination (e.g. Genting, KLIA)..." autocomplete="off" enterkeyhint="search" aria-label="Drop-off location" aria-expanded="false" aria-controls="dropoff-suggestions">
+        <input class="location-input" type="text" id="dropoff" placeholder="Destination (e.g. Genting, KLIA)..." autocomplete="off" enterkeyhint="search" aria-label="Drop-off location" aria-expanded="false" aria-controls="dropoff-suggestions">
         <div class="action-group">
           <button class="icon-btn clear-btn" id="clear-dropoff" title="Clear drop-off" aria-label="Clear drop-off">&times;</button>
         </div>
         <div id="dropoff-suggestions" class="suggestions" role="listbox"></div>
       </div>
+      <div id="via-list" class="via-list"></div>
+      <button class="add-stop-btn" id="add-via-btn" type="button" title="Add another destination">+ Add destination (RM4 per stop, max 4)</button>
     </div>
 
 
@@ -1175,7 +1175,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
   const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.0.7 win-win fare rule (all money in sen):
+  // v9.0.8 win-win fare rule (all money in sen):
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
@@ -1583,7 +1583,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.7: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.8: customers always get published rates
     pickup: null,
     dropoff: null,
     vias: [],
@@ -2496,7 +2496,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   function updateViaBadges() {
     Array.from(el.viaList.children).forEach((row, i) => {
       const badge = row.querySelector('.via-badge');
-      if (badge) badge.textContent = 'Stop ' + (i + 1);
+      if (badge) badge.textContent = 'Destination ' + (i + 2);
     });
     el.addViaBtn.disabled = state.vias.length >= MAX_VIA_STOPS;
   }
@@ -2522,9 +2522,9 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     const row = document.createElement('div');
     row.className = 'via-row';
     row.innerHTML = `
-      <span class="via-badge">Stop ${state.vias.length}</span>
+      <span class="via-badge">Destination ${state.vias.length + 1}</span>
       <div class="via-input-wrap">
-        <input class="via-input" type="text" placeholder="Intermediate stop..." autocomplete="off" enterkeyhint="search" aria-label="Intermediate stop" aria-expanded="false" aria-controls="${sugListId}">
+        <input class="via-input" type="text" placeholder="Next destination..." autocomplete="off" enterkeyhint="search" aria-label="Next destination" aria-expanded="false" aria-controls="${sugListId}">
         <button type="button" class="via-clear-btn" title="Clear stop">&times;</button>
         <div id="${sugListId}" class="suggestions" role="listbox"></div>
       </div>
@@ -2854,21 +2854,23 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     const pickupWaitCharge = Math.max(0,(Number(ex.pickupWaitMins)||0)-3)*50;
     const parkingCents = Math.max(0, Math.round(Number(ex.parkingCents)||0));
     const longHaul = !returnTrip && !isAirport && km > 40 ? Math.round((km - 40) * s.returnPerKm) : 0;
-    const transportFare = Math.max(s.minimumFare, Math.round(baseFare + distanceFare + trafficCharge + passengerCharge + luggageCharge + hillSurcharge + urbanSurcharge + airportSurcharge + longHaul + standbyCharge + returnLegFare + pickupWaitCharge));
+    const stopCount = Math.max(0, Math.min(4, Number(options.stopCount ?? vias.length)||0));
+    const stopFee = stopCount * 400;
+    const transportFare = Math.max(s.minimumFare, Math.round(baseFare + distanceFare + trafficCharge + passengerCharge + luggageCharge + hillSurcharge + urbanSurcharge + airportSurcharge + longHaul + stopFee + standbyCharge + returnLegFare + pickupWaitCharge));
     const safeTollCents = Math.max(0, Math.round(Number(tollCents) || 0));
     const effectiveTollCents = safeTollCents * (returnTrip?2:1);
     const exactTotal = transportFare + effectiveTollCents + parkingCents;
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
-    const commissionBase = baseFare + distanceFare; // v9.0.7: no commission on return leg
+    const commissionBase = baseFare + distanceFare; // v9.0.8: no commission on return leg
     const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
     const vehicleCostCents = Math.round(km * (returnTrip?2:1) * 48);
     return { baseFare, distanceFare, trafficCharge, extraMinutes: Math.round(extraMinutes*10)/10,
       passengerCharge, luggageCharge, luggagePoints, hillSurcharge, urbanSurcharge,
-      airportSurcharge, isAirport, longHaul, standbyMins, standbyCharge, returnTrip, returnLegFare, pickupWaitCharge, parkingCents, effectiveTollCents, vehicleCostCents, driverBalanceCents: driverGross - effectiveTollCents - parkingCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
+      airportSurcharge, isAirport, longHaul, stopCount, stopFee, standbyMins, standbyCharge, returnTrip, returnLegFare, pickupWaitCharge, parkingCents, effectiveTollCents, vehicleCostCents, driverBalanceCents: driverGross - effectiveTollCents - parkingCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
       exactTotal, roundingAdjustment, tollCents: safeTollCents, customerTotal, deduction, driverGross,
       effectivePerKmCents: km > 0 ? Math.round((customerTotal - effectiveTollCents - parkingCents) / (km * (returnTrip?2:1))) : 0 };
   }
@@ -2889,7 +2891,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
       });
       const tollInfo = extractHereRouteTolls(r, state.tollPaymentPref);
       const effectiveTollCents = state.manualTollCents != null ? state.manualTollCents : tollInfo.totalCents;
-      const fare = calcFare(distanceKm, state.pickup, state.dropoff, activeVias, effectiveTollCents, { durationMin: Math.round(durationS / 60) });
+      const fare = calcFare(distanceKm, state.pickup, state.dropoff, activeVias, effectiveTollCents, { durationMin: Math.round(durationS / 60), stopCount: activeVias.length });
       return {
         rawRoute: r,
         distanceKm,
@@ -2913,7 +2915,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     return Math.round((straightKm * factor + Number.EPSILON) * 10) / 10;
   }
   function buildOfflineEstimateRoute(activeVias) {
-    const points = [state.pickup, ...activeVias, state.dropoff]
+    const points = [state.pickup, state.dropoff, ...activeVias]
       .map(p => ({ lat: Number(p.lat), lng: Number(p.lng) }));
     const distanceKm = estimateOfflineDistanceKm(points);
     const tollInfo = { totalCents: 0, plazas: [], hasTolls: false, violatedAvoidToll: false, currencyUnsupported: false };
@@ -2925,7 +2927,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
       tollInfo,
       isTollFreeRoute: false,
       isOfflineEstimate: true,
-      fare: calcFare(distanceKm, state.pickup, state.dropoff, activeVias, 0, { durationMin: Math.max(1, Math.round(distanceKm / 40 * 60)) })
+      fare: calcFare(distanceKm, state.pickup, state.dropoff, activeVias, 0, { durationMin: Math.max(1, Math.round(distanceKm / 40 * 60)), stopCount: activeVias.length })
     };
   }
   function showOfflineEstimate(activeVias, reason) {
@@ -2972,9 +2974,12 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
 
     try {
       const origin = `${state.pickup.lat},${state.pickup.lng}`;
-      const dest = `${state.dropoff.lat},${state.dropoff.lng}`;
       const activeVias = state.vias.filter(v => v.lat != null && v.lng != null);
-      const viaParams = activeVias.map(v => `&via=${v.lat},${v.lng}!stopDuration=0`).join('');
+      const dests = [state.dropoff, ...activeVias];
+      const finalDest = dests[dests.length-1];
+      const midDests = dests.slice(0,-1);
+      const dest = `${finalDest.lat},${finalDest.lng}`;
+      const viaParams = midDests.map(v => `&via=${v.lat},${v.lng}!stopDuration=0`).join('');
       const bkWhen = $('dateTime')?.value ? new Date($('dateTime').value) : null;
       const departureTime = encodeURIComponent((bkWhen && !isNaN(bkWhen) && bkWhen > new Date() ? bkWhen : new Date()).toISOString());
 
@@ -2983,7 +2988,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
 
       const reqPromises = [
         fetch(`${baseUrl}&alternatives=6`, { signal: ctrl.signal }),
-        !activeVias.length
+        !midDests.length
           ? fetch(`${baseUrl}&routingMode=short`, { signal: ctrl.signal }).catch(() => null)
           : Promise.resolve(null),
         fetch(`${baseUrl}&avoid[features]=tollRoad`, { signal: ctrl.signal }).catch(() => null)
@@ -3294,10 +3299,15 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     const local=d.slice(2);
     return '+60 '+local.slice(0,2)+'-'+local.slice(2,5)+' '+local.slice(5);
   }
+  function destinationList(){
+    const extras=state.vias.filter(v=>v.lat!=null&&v.lng!=null);
+    return state.dropoff ? [state.dropoff,...extras] : extras;
+  }
   function passengerChargeLines(f){
     const tollsParking=(f.effectiveTollCents||0)+(f.parkingCents||0);
-    const tripFare=f.customerTotal-(f.standbyCharge||0)-(f.returnLegFare||0)-tollsParking;
+    const tripFare=f.customerTotal-(f.standbyCharge||0)-(f.returnLegFare||0)-(f.stopFee||0)-tollsParking;
     const lines=[['Trip fare',tripFare]];
+    if(f.stopFee>0) lines.push(['Extra stops ('+f.stopCount+' x RM4)',f.stopFee]);
     if(f.standbyCharge>0) lines.push(['Driver wait ('+f.standbyMins+' mins)',f.standbyCharge]);
     if(f.returnLegFare>0) lines.push(['Return trip fare',f.returnLegFare]);
     if(tollsParking>0) lines.push([f.effectiveTollCents>0&&f.parkingCents>0?'Tolls & parking':(f.parkingCents>0?'Parking':'Highway tolls'),tollsParking]);
@@ -3308,10 +3318,10 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     if (!rt || !state.pickup || !state.dropoff) return '';
     const activeVias = state.vias.filter(v => v.lat != null && v.lng != null);
     const viaLines = activeVias.length
-      ? '\nStops: ' + activeVias.map((v, i) => `(${i + 1}) ${v.title.split(',')[0]}`).join(' → ')
+      ? '\nDestinations: ' + destinationList().map((v, i) => `(${i + 1}) ${v.title.split(',')[0]}`).join(' → ')
       : '';
     const charges=passengerChargeLines(rt.fare).map(([k,v])=>k+': '+(v<0?'-':'')+rm(Math.abs(v))).join('\n');
-    return 'Rideshare MY Quote\nFrom: '+state.pickup.title+viaLines+'\nTo: '+state.dropoff.title+'\nDistance: '+formatDistanceKm(rt.distanceKm)+' km (~'+rt.durationMin+' mins)\n------------------------------------\n*Charge details:*\n'+charges+'\n------------------------------------\n*Total fare including tolls: '+rm(rt.fare.customerTotal)+'*';
+    return 'Rideshare MY Quote\nFrom: '+state.pickup.title+viaLines+(activeVias.length?'':'\nTo: '+state.dropoff.title)+'\nDistance: '+formatDistanceKm(rt.distanceKm)+' km (~'+rt.durationMin+' mins)\n------------------------------------\n*Charge details:*\n'+charges+'\n------------------------------------\n*Total fare including tolls: '+rm(rt.fare.customerTotal)+'*';
   }
 
   const copyCustBtn = $('copy-customer-btn');
@@ -3392,7 +3402,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
         rt.tollInfo = extractHereRouteTolls(rt.rawRoute, state.tollPaymentPref);
       }
       const tollCents = getActiveTollCentsForRoute(rt);
-      rt.fare = calcFare(rt.distanceKm, state.pickup, state.dropoff, activeVias, tollCents, { durationMin: rt.durationMin });
+      rt.fare = calcFare(rt.distanceKm, state.pickup, state.dropoff, activeVias, tollCents, { durationMin: rt.durationMin, stopCount: activeVias.length });
     });
     renderRouteOptions();
     selectRoute(state.selectedRouteIndex);
@@ -3704,7 +3714,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   }
 
 
-  /* ===== v9.0.7 consolidated customer booking (from RideDirect form) ===== */
+  /* ===== v9.0.8 consolidated customer booking (from RideDirect form) ===== */
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
@@ -3782,8 +3792,8 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     m+=`*Booking Ref:* ${booking.ref}\n*Booking Type:* ${!isAirportTrip()?'Normal Sedan Booking':'Airport Transfer ('+airportDirection()+')'}\n`;
     m+=`*Passenger Name:* ${d.name}\n*Contact:* ${d.phone}\n`;
     m+=`*Pickup:* ${state.pickup.title}\n`;
-    if(vias.length) m+=`*Stops:* ${vias.map((v,i)=>`(${i+1}) ${v.title}`).join(' → ')}\n`;
-    m+=`*Drop-off:* ${state.dropoff.title}\n*Date & Time:* ${d.when}\n------------------------------------\n`;
+    m+=`*Destination${vias.length?'s':''}:* ${destinationList().map((v,i)=>`(${i+1}) ${v.title}`).join(' → ')}
+`;
     m+=`*Passengers:* ${d.adults} Adult(s), ${d.children} Child(ren) (12 yrs & below)\n`;
     if(isAirportTrip() || booking.luggage.luggageLarge+booking.luggage.luggageMedium+booking.luggage.luggageSmall>0)
       m+=`*Luggage:* ${booking.luggage.luggageLarge} Large, ${booking.luggage.luggageMedium} Medium, ${booking.luggage.luggageSmall} Small\n`;
@@ -3801,12 +3811,14 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     if(new Date($('dateTime').value) < new Date(Date.now()-5*60000))
       return bkToast('Date and time is in the past.');
     if(!paxValid()) return bkToast('Passenger count exceeds sedan capacity.');
+    const badStop=state.vias.findIndex(v=>v.lat==null||v.lng==null);
+    if(badStop>=0) return bkToast('Select Destination '+(badStop+2)+' from the suggestions or remove it.');
     if(!state.pickup||!state.dropoff||!d.rt)
       return bkToast('Select pickup and drop-off from the suggestions so the fare can calculate.');
     booking.ref = 'RD-' + new Date($('dateTime').value).toISOString().slice(2,10).replace(/-/g,'') + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
     const rows=[['Booking ref',booking.ref],['Type',!isAirportTrip()?'Normal Booking':'Airport Transfer ('+airportDirection()+')'],
       ['Name',d.name],['Phone',d.phone],['Pickup',state.pickup.title],
-      ['Drop-off',state.dropoff.title],['Date & time',d.when],
+      ['Destination'+(state.vias.filter(v=>v.lat!=null).length?'s':''),destinationList().map((v,i)=>`(${i+1}) ${v.title}`).join(' → ')],['Date & time',d.when],
       ['Passengers',`${d.adults} adult(s), ${d.children} child(ren)`]];
     if(isAirportTrip() || booking.luggage.luggageLarge+booking.luggage.luggageMedium+booking.luggage.luggageSmall>0) rows.push(['Luggage',`${booking.luggage.luggageLarge}L / ${booking.luggage.luggageMedium}M / ${booking.luggage.luggageSmall}S`]);
     if(d.rt.fare.standbyMins>0) rows.push(['Driver wait', d.rt.fare.standbyMins+' mins']);
