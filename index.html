@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.8</title>
+<title>Rideshare MY Booking v9.1.10</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -911,6 +911,12 @@
   #bk-send{background:var(--green);color:#fff}#bk-close{background:#eee}
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
+
+  /* v9.1.10 long screenshot: page scrolls, map not sticky/fixed */
+  #map { position:relative; height:260px; min-height:260px; flex:none; }
+  html, body { height:auto; overflow:visible; }
+  #container { height:auto; min-height:100dvh; }
+  #search-panel { overflow:visible; flex:none; min-height:0; }
 </style>
 <script src="https://js.api.here.com/v3/3.2/mapsjs-core.js" type="text/javascript" charset="utf-8"></script>
 <script src="https://js.api.here.com/v3/3.2/mapsjs-service.js" type="text/javascript" charset="utf-8"></script>
@@ -926,7 +932,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.8</span>
+      <span class="version" id="app-version">v9.1.10</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1172,8 +1178,8 @@
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.8 -> v9.1.8 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.8';
+  // (v9.1.10 -> v9.1.10 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.10';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -2928,11 +2934,11 @@
         if (!onWceCorridor) return;
         // Actual gazetted fare overrides a differing HERE segment value
         const hereSeg = plazas.find(p => (p.name || '').toLowerCase().includes(seg.key) && (Number(p.cents) || 0) <= 1000 && !/link road/i.test(p.name || ''));
-        if (hereSeg && seg.key !== 'link road') hereSeg.cents = seg.cents;
+        if (hereSeg && seg.key !== 'link road' && !(seg.key === 'bandar cassia' && (Number(hereSeg.cents) || 0) === PENANG_BRIDGE_CENTS)) hereSeg.cents = seg.cents;
         const already = plazas.some(p =>
           (p.name || '').toLowerCase().includes(seg.key) ||
-          ((Number(p.cents) || 0) === seg.cents && (p.system || '').includes(seg.system.split(' ')[0])) ||
-          (seg.key === 'bandar cassia' && isBridgePlaza(p) && (Number(p.cents) || 0) > 1000) ||
+          ((Number(p.cents) || 0) === seg.cents && (seg.key === 'lekir' || (p.system || '').includes(seg.system.split(' ')[0]))) ||
+          (seg.key === 'bandar cassia' && isBridgePlaza(p) && (Number(p.cents) || 0) > 1000 && !hasSeparateBridgeFare) ||
           (seg.key === 'link road' && isBridgePlaza(p) && (Number(p.cents) || 0) > 1000));
         if (already) return;
         plazas.push({ system: seg.system, name: seg.name, cents: seg.cents, currency: 'MYR', methodLabel: 'TnG / RFID', verified: true, lat: seg.b.lat, lng: seg.b.lng });
