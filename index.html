@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.0.6">
+<meta name="application-version" content="9.0.7">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver, and offline fare estimate.">
 <title>Rideshare MY Booking</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
@@ -877,7 +877,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.0.6 consolidated booking */
+  /* v9.0.7 consolidated booking */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -885,8 +885,7 @@
   body.mode-customer .booking-panel{display:block}
   body.mode-customer #settings-panel,body.mode-customer #quick-bar,body.mode-customer #api-key-banner,
   body.mode-customer #route-selector-container,body.mode-customer #pin-trip-btn,
-  body.mode-customer #result-card details,body.mode-customer .share-actions,
-  body.mode-customer #add-via-btn{display:none!important}
+  body.mode-customer #result-card details,body.mode-customer .share-actions{display:none!important}
   body.mode-locked .mode-tabs{display:none}
   body.mode-customer .version{display:none}
   .bk-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
@@ -934,7 +933,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.0.6 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version">CONSOLIDATED v9.0.7 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -968,7 +967,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
 
       <div class="swap-divider">
         <button class="swap-btn" id="swap-locations-btn" title="Swap pickup and drop-off" aria-label="Swap pickup and drop-off">⇅</button>
-        <button class="add-stop-btn" id="add-via-btn" type="button" title="Add intermediate stop">+ Add Stop</button>
+        <button class="add-stop-btn" id="add-via-btn" type="button" title="Add intermediate stop">+ Add Stop (max 4)</button>
       </div>
 
       <label class="route-label" for="dropoff">To destination *</label>
@@ -1000,25 +999,6 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
         </div>
         <div class="bk-note" id="lug-capacity" style="margin-top:8px">Bezza boot 508L: max 6 luggage points (S=1, M=2, L=3). First 3 points free, then RM2/point, max RM6.</div>
       </div>
-      <div class="pax-grid">
-        <div class="bk-field"><label for="standbyMins">Driver wait (mins, hospital / meeting)</label>
-          <input id="standbyMins" type="number" min="0" step="1" value="0" inputmode="numeric"></div>
-        <div class="bk-field"><label for="returnTrip">Return trip</label>
-          <select id="returnTrip"><option value="0" selected>One way</option><option value="1">Return to pickup</option></select></div>
-      </div>
-      <div class="timer-row" aria-label="Waiting timer">
-        <span class="timer-display" id="wait-timer-display">00:00:00</span>
-        <button type="button" class="timer-btn primary" id="wait-timer-start">▶ Start wait</button>
-        <button type="button" class="timer-btn" id="wait-timer-pause" disabled>⏸ Pause</button>
-        <button type="button" class="timer-btn stop" id="wait-timer-stop" disabled>⏹ Stop &amp; calculate</button>
-        <button type="button" class="timer-btn" id="wait-timer-reset" disabled>Reset</button>
-      </div>
-      <div class="bk-note" id="wait-timer-note">Start timer when passenger asks driver to wait. Stop to auto-fill waiting minutes and recalculate fare.</div>
-      <div class="pax-grid">
-        <div class="bk-field"><label for="pickupWaitMins">Pickup waiting (mins)</label><input id="pickupWaitMins" type="number" min="0" step="1" value="0"></div>
-        <div class="bk-field"><label for="parkingRm">Parking (RM)</label><input id="parkingRm" type="number" min="0" step="0.50" value="0"></div>
-      </div>
-      <div class="bk-note">Standby: first 5 mins free, then RM0.50/min (6-30), RM0.45/min (31-60), RM0.40/min after 60. 100% to driver. Pickup waiting: first 3 mins free, then RM0.50/min.</div>
       <button type="button" id="booking-submit" disabled>Preview Booking &amp; Fare →</button>
       <p class="small-muted">Fare shown above includes tolls and is rounded. Confirm the route first by selecting pickup and drop-off from the suggestions.</p>
     </section>
@@ -1195,7 +1175,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
   const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.0.6 win-win fare rule (all money in sen):
+  // v9.0.7 win-win fare rule (all money in sen):
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
@@ -1224,7 +1204,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   const TOLL_PREF_KEY = 'rideshareMY.tollPaymentPref';
   const MAX_PINNED_ROUTES = 8;
   const MAX_RECENT_ROUTES = 6;
-  const MAX_VIA_STOPS = 5;
+  const MAX_VIA_STOPS = 4;
 
   // Coordinate zones for automatic surcharge detection (ensures map-tapped pins match dropdown picks)
   const URBAN_SURCHARGE_ZONES = [
@@ -1603,7 +1583,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.6: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.7: customers always get published rates
     pickup: null,
     dropoff: null,
     vias: [],
@@ -2839,10 +2819,10 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
       luggageLarge: options.luggageLarge ?? num('luggageLarge', 0),
       luggageMedium: options.luggageMedium ?? num('luggageMedium', 0),
       luggageSmall: options.luggageSmall ?? num('luggageSmall', 0),
-      standbyMins: options.standbyMins ?? num('standbyMins', 0),
-      returnTrip: options.returnTrip ?? num('returnTrip', 0),
-      pickupWaitMins: options.pickupWaitMins ?? num('pickupWaitMins', 0),
-      parkingCents: options.parkingCents ?? Math.round(num('parkingRm',0)*100)
+      standbyMins: 0,
+      returnTrip: 0,
+      pickupWaitMins: 0,
+      parkingCents: 0
     };
   }
   function calcFare(distanceKm, pickup, dropoff, vias = [], tollCents = 0, options = {}) {
@@ -2881,7 +2861,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
-    const commissionBase = baseFare + distanceFare; // v9.0.6: no commission on return leg
+    const commissionBase = baseFare + distanceFare; // v9.0.7: no commission on return leg
     const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
@@ -3724,7 +3704,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
   }
 
 
-  /* ===== v9.0.6 consolidated customer booking (from RideDirect form) ===== */
+  /* ===== v9.0.7 consolidated customer booking (from RideDirect form) ===== */
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
@@ -3821,8 +3801,6 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     if(new Date($('dateTime').value) < new Date(Date.now()-5*60000))
       return bkToast('Date and time is in the past.');
     if(!paxValid()) return bkToast('Passenger count exceeds sedan capacity.');
-    if((Number($('standbyMins').value)||0)>240 && !confirm('Driver wait is over 4 hours ('+$('standbyMins').value+' mins). Continue?')) return;
-    if((Number($('parkingRm').value)||0)>50 && !confirm('Parking is RM'+$('parkingRm').value+' (over RM50). Continue?')) return;
     if(!state.pickup||!state.dropoff||!d.rt)
       return bkToast('Select pickup and drop-off from the suggestions so the fare can calculate.');
     booking.ref = 'RD-' + new Date($('dateTime').value).toISOString().slice(2,10).replace(/-/g,'') + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
@@ -3848,7 +3826,7 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     $('bk-modal').classList.remove('open');
   };
   const DRAFT_KEY='rideshareBookingDraft';
-  const draftFields=['paxName','phoneNum','dateTime','bkAdults','bkChildren','standbyMins','returnTrip','pickupWaitMins','parkingRm'];
+  const draftFields=['paxName','phoneNum','dateTime','bkAdults','bkChildren',];
   function saveDraft(){ try{ const d={luggage:booking.luggage};
     draftFields.forEach(id=>d[id]=$(id).value); localStorage.setItem(DRAFT_KEY,JSON.stringify(d)); }catch(e){} }
   (function restoreDraft(){ try{ const d=JSON.parse(localStorage.getItem(DRAFT_KEY)||'null'); if(!d) return;
@@ -3866,41 +3844,9 @@ body.mode-customer .timer-row,body.mode-customer #wait-timer-note{display:none !
     renderLugCapacity();
     paxValid(); }catch(e){} })();
   $('dateTime').min=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
-  ['standbyMins','returnTrip','pickupWaitMins','parkingRm'].forEach(id=>{ const h=()=>{ saveDraft(); recalcIfRouted(); }; $(id).addEventListener('change',h); $(id).addEventListener('input',h); });
+  [].forEach(id=>{ const h=()=>{ saveDraft(); recalcIfRouted(); }; $(id).addEventListener('change',h); $(id).addEventListener('input',h); });
   draftFields.forEach(id=>{ $(id).addEventListener('input',saveDraft); $(id).addEventListener('change',saveDraft); });
   $('phoneNum').addEventListener('blur',()=>{ const v=$('phoneNum').value.trim(); if(v){ $('phoneNum').value=formatMyPhone(v); saveDraft(); } });
-  (function(){
-    let elapsedMs=0, startedAt=null, tick=null;
-    const TIMER_KEY='rideshareWaitTimer';
-    const saveTimer=()=>{ try{ localStorage.setItem(TIMER_KEY,JSON.stringify({elapsedMs,startedAt})); }catch(e){} };
-    try{ const saved=JSON.parse(localStorage.getItem(TIMER_KEY)||'null');
-      if(saved){ elapsedMs=Math.max(0,Number(saved.elapsedMs)||0); startedAt=saved.startedAt?Number(saved.startedAt):null; }
-    }catch(e){}
-    const disp=$('wait-timer-display'), note=$('wait-timer-note');
-    const btns={start:$('wait-timer-start'),pause:$('wait-timer-pause'),stop:$('wait-timer-stop'),reset:$('wait-timer-reset')};
-    const fmt=ms=>{ const sec=Math.floor(ms/1000); const h=String(Math.floor(sec/3600)).padStart(2,'0'),m=String(Math.floor(sec%3600/60)).padStart(2,'0'),x=String(sec%60).padStart(2,'0'); return h+':'+m+':'+x; };
-    const render=()=>{ disp.textContent=fmt(elapsedMs+(startedAt?Date.now()-startedAt:0)); };
-    const setBtns=()=>{ const running=!!startedAt, has=elapsedMs>0||running;
-      btns.start.disabled=running; btns.start.textContent=elapsedMs>0&&!running?'▶ Resume wait':'▶ Start wait';
-      btns.pause.disabled=!running; btns.stop.disabled=!has; btns.reset.disabled=!has; };
-    btns.start.onclick=()=>{ if(startedAt) return; startedAt=Date.now(); saveTimer(); tick=setInterval(render,250); render(); setBtns();
-      note.textContent='Timer running. First 5 mins free, then standby rate applies.'; };
-    btns.pause.onclick=()=>{ if(!startedAt) return; elapsedMs+=Date.now()-startedAt; startedAt=null; saveTimer(); clearInterval(tick); render(); setBtns();
-      note.textContent='Timer paused at '+fmt(elapsedMs)+'. Resume or stop to calculate.'; };
-    btns.stop.onclick=()=>{ const totalMs=elapsedMs+(startedAt?Date.now()-startedAt:0);
-      const mins=Math.ceil(totalMs/60000);
-      if(mins>240 && !confirm('Waiting time is '+mins+' mins (over 4 hours). Apply to fare?')) return;
-      elapsedMs=totalMs; startedAt=null; clearInterval(tick);
-      try{localStorage.removeItem(TIMER_KEY);}catch(e){}
-      $('standbyMins').value=mins; saveDraft(); recalcIfRouted(); render(); setBtns();
-      note.textContent='Waiting stopped: '+fmt(elapsedMs)+' = '+mins+' min(s) applied. Fare recalculated.';
-      bkToast('Driver wait '+mins+' min(s) applied to fare.'); };
-    btns.reset.onclick=()=>{ elapsedMs=0; startedAt=null; try{localStorage.removeItem(TIMER_KEY);}catch(e){} clearInterval(tick); render(); setBtns();
-      note.textContent='Timer reset. Waiting minutes in fare unchanged until you stop a new timer.'; };
-    if(startedAt){ tick=setInterval(render,250); note.textContent='Timer restored and still running.'; }
-    else if(elapsedMs>0){ note.textContent='Timer restored (paused) at '+fmt(elapsedMs)+'. Resume or stop to calculate.'; }
-    render(); setBtns();
-  })();
   document.querySelectorAll('[data-lug]').forEach(b=>b.addEventListener('click',saveDraft));
   const _bkSend=$('bk-send').onclick;
   $('bk-send').onclick=()=>{ _bkSend(); try{ localStorage.removeItem(DRAFT_KEY); }catch(e){} };
