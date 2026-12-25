@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.0.4">
+<meta name="application-version" content="9.0.5">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver, and offline fare estimate.">
 <title>Rideshare MY Booking</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
@@ -877,7 +877,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.0.4 consolidated booking */
+  /* v9.0.5 consolidated booking */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -933,7 +933,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.0.4 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version">CONSOLIDATED v9.0.5 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1194,7 +1194,7 @@
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
   const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.0.4 win-win fare rule (all money in sen):
+  // v9.0.5 win-win fare rule (all money in sen):
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
@@ -1602,7 +1602,7 @@
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.4: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.0.5: customers always get published rates
     pickup: null,
     dropoff: null,
     vias: [],
@@ -2880,7 +2880,7 @@
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
-    const commissionBase = baseFare + distanceFare + returnLegFare;
+    const commissionBase = baseFare + distanceFare; // v9.0.5: no commission on return leg
     const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
@@ -2889,7 +2889,7 @@
       passengerCharge, luggageCharge, luggagePoints, hillSurcharge, urbanSurcharge,
       airportSurcharge, isAirport, longHaul, standbyMins, standbyCharge, returnTrip, returnLegFare, pickupWaitCharge, parkingCents, effectiveTollCents, vehicleCostCents, driverBalanceCents: driverGross - effectiveTollCents - parkingCents - vehicleCostCents, transportFare, baseCustomerFare: customerTotal,
       exactTotal, roundingAdjustment, tollCents: safeTollCents, customerTotal, deduction, driverGross,
-      effectivePerKmCents: km > 0 ? Math.round((customerTotal - safeTollCents) / km) : 0 };
+      effectivePerKmCents: km > 0 ? Math.round((customerTotal - effectiveTollCents - parkingCents) / (km * (returnTrip?2:1))) : 0 };
   }
 
   function processHereRoutes(rawRoutes, activeVias, options = {}) {
@@ -3723,7 +3723,7 @@
   }
 
 
-  /* ===== v9.0.4 consolidated customer booking (from RideDirect form) ===== */
+  /* ===== v9.0.5 consolidated customer booking (from RideDirect form) ===== */
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
@@ -3820,6 +3820,8 @@
     if(new Date($('dateTime').value) < new Date(Date.now()-5*60000))
       return bkToast('Date and time is in the past.');
     if(!paxValid()) return bkToast('Passenger count exceeds sedan capacity.');
+    if((Number($('standbyMins').value)||0)>240 && !confirm('Driver wait is over 4 hours ('+$('standbyMins').value+' mins). Continue?')) return;
+    if((Number($('parkingRm').value)||0)>50 && !confirm('Parking is RM'+$('parkingRm').value+' (over RM50). Continue?')) return;
     if(!state.pickup||!state.dropoff||!d.rt)
       return bkToast('Select pickup and drop-off from the suggestions so the fare can calculate.');
     booking.ref = 'RD-' + new Date($('dateTime').value).toISOString().slice(2,10).replace(/-/g,'') + '-' + Math.random().toString(36).slice(2,6).toUpperCase();
@@ -3868,6 +3870,11 @@
   $('phoneNum').addEventListener('blur',()=>{ const v=$('phoneNum').value.trim(); if(v){ $('phoneNum').value=formatMyPhone(v); saveDraft(); } });
   (function(){
     let elapsedMs=0, startedAt=null, tick=null;
+    const TIMER_KEY='rideshareWaitTimer';
+    const saveTimer=()=>{ try{ localStorage.setItem(TIMER_KEY,JSON.stringify({elapsedMs,startedAt})); }catch(e){} };
+    try{ const saved=JSON.parse(localStorage.getItem(TIMER_KEY)||'null');
+      if(saved){ elapsedMs=Math.max(0,Number(saved.elapsedMs)||0); startedAt=saved.startedAt?Number(saved.startedAt):null; }
+    }catch(e){}
     const disp=$('wait-timer-display'), note=$('wait-timer-note');
     const btns={start:$('wait-timer-start'),pause:$('wait-timer-pause'),stop:$('wait-timer-stop'),reset:$('wait-timer-reset')};
     const fmt=ms=>{ const sec=Math.floor(ms/1000); const h=String(Math.floor(sec/3600)).padStart(2,'0'),m=String(Math.floor(sec%3600/60)).padStart(2,'0'),x=String(sec%60).padStart(2,'0'); return h+':'+m+':'+x; };
@@ -3875,17 +3882,22 @@
     const setBtns=()=>{ const running=!!startedAt, has=elapsedMs>0||running;
       btns.start.disabled=running; btns.start.textContent=elapsedMs>0&&!running?'▶ Resume wait':'▶ Start wait';
       btns.pause.disabled=!running; btns.stop.disabled=!has; btns.reset.disabled=!has; };
-    btns.start.onclick=()=>{ if(startedAt) return; startedAt=Date.now(); tick=setInterval(render,250); render(); setBtns();
+    btns.start.onclick=()=>{ if(startedAt) return; startedAt=Date.now(); saveTimer(); tick=setInterval(render,250); render(); setBtns();
       note.textContent='Timer running. First 5 mins free, then standby rate applies.'; };
-    btns.pause.onclick=()=>{ if(!startedAt) return; elapsedMs+=Date.now()-startedAt; startedAt=null; clearInterval(tick); render(); setBtns();
+    btns.pause.onclick=()=>{ if(!startedAt) return; elapsedMs+=Date.now()-startedAt; startedAt=null; saveTimer(); clearInterval(tick); render(); setBtns();
       note.textContent='Timer paused at '+fmt(elapsedMs)+'. Resume or stop to calculate.'; };
-    btns.stop.onclick=()=>{ if(startedAt){ elapsedMs+=Date.now()-startedAt; startedAt=null; clearInterval(tick); }
-      const mins=Math.ceil(elapsedMs/60000);
+    btns.stop.onclick=()=>{ const totalMs=elapsedMs+(startedAt?Date.now()-startedAt:0);
+      const mins=Math.ceil(totalMs/60000);
+      if(mins>240 && !confirm('Waiting time is '+mins+' mins (over 4 hours). Apply to fare?')) return;
+      elapsedMs=totalMs; startedAt=null; clearInterval(tick);
+      try{localStorage.removeItem(TIMER_KEY);}catch(e){}
       $('standbyMins').value=mins; saveDraft(); recalcIfRouted(); render(); setBtns();
       note.textContent='Waiting stopped: '+fmt(elapsedMs)+' = '+mins+' min(s) applied. Fare recalculated.';
       bkToast('Driver wait '+mins+' min(s) applied to fare.'); };
-    btns.reset.onclick=()=>{ elapsedMs=0; startedAt=null; clearInterval(tick); render(); setBtns();
+    btns.reset.onclick=()=>{ elapsedMs=0; startedAt=null; try{localStorage.removeItem(TIMER_KEY);}catch(e){} clearInterval(tick); render(); setBtns();
       note.textContent='Timer reset. Waiting minutes in fare unchanged until you stop a new timer.'; };
+    if(startedAt){ tick=setInterval(render,250); note.textContent='Timer restored and still running.'; }
+    else if(elapsedMs>0){ note.textContent='Timer restored (paused) at '+fmt(elapsedMs)+'. Resume or stop to calculate.'; }
     render(); setBtns();
   })();
   document.querySelectorAll('[data-lug]').forEach(b=>b.addEventListener('click',saveDraft));
