@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#8e24aa">
-<meta name="application-version" content="9.1.2">
+<meta name="application-version" content="9.1.3">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
 <title>Rideshare MY Booking</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
@@ -877,7 +877,7 @@
     .share-actions {grid-template-columns:1fr}
   }
 
-  /* v9.1.2 consolidated booking */
+  /* v9.1.3 consolidated booking */
   .mode-tabs,.booking-tabs{display:flex;gap:6px;background:#f1eaf5;padding:5px;border-radius:12px;margin:0 0 10px}
   .mode-tabs button,.booking-tabs button button{flex:1;border:0;background:transparent;padding:9px 6px;border-radius:9px;font-weight:700;font-size:13px;color:#6a5a72;cursor:pointer}
   .mode-tabs button.active,.booking-tabs button.active button.active{background:#fff;color:var(--primary);box-shadow:0 1px 5px #0002}
@@ -926,7 +926,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version">CONSOLIDATED v9.1.2 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
+      <span class="version">CONSOLIDATED v9.1.3 WIN-WIN + WAIT <span id="regression-status" aria-live="polite">· checks pending</span></span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1167,7 +1167,7 @@
   // All monetary values are stored and calculated as integer sen (cents).
   const GUARANTEED_DRIVER_MIN_CENTS = 900;
   const ADMIN_COMMISSION_THRESHOLD_CENTS = 1000;
-  // v9.1.2 win-win fare rule (all money in sen):
+  // v9.1.3 win-win fare rule (all money in sen):
   // RM5 base + RM1.15/km (0-15) + RM1.05/km (15-40) + RM0.95/km (>40)
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
@@ -1260,7 +1260,8 @@
     { name: 'Plaza Tol Bukit Kayu Hitam', highway: 'PLUS (E1)', lat: 6.5084, lng: 100.4168 },
     // Penang Bridges & BKE (E15 / E28 / E36)
     { name: 'Plaza Tol Jambatan Pulau Pinang', highway: 'Penang Bridge (E36)', lat: 5.3624, lng: 100.3948 },
-    { name: 'Plaza Tol Jambatan Sultan Abdul Halim', highway: 'Penang 2nd Bridge (E28)', lat: 5.2344, lng: 100.4328 },
+    { name: 'Plaza Tol Jambatan Sultan Abdul Halim', highway: 'Penang 2nd Bridge (E28)', lat: 5.2291, lng: 100.4371 },
+    { name: 'Plaza Tol Bandar Cassia (Integrated)', highway: 'Penang 2nd Bridge (E28) / PLUS (E1)', lat: 5.2334, lng: 100.4534 },
     { name: 'Plaza Tol Kubang Semang', highway: 'BKE (E15)', lat: 5.4084, lng: 100.4648 },
     { name: 'Plaza Tol Lunas', highway: 'BKE (E15)', lat: 5.4324, lng: 100.5488 },
     // Federal Highway
@@ -1574,7 +1575,7 @@
   }
 
   const state = {
-    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.1.2: customers always get published rates
+    settings: new URLSearchParams(location.search).get('mode')==='driver' ? loadSettings() : { ...DEFAULT_SETTINGS }, // v9.1.3: customers always get published rates
     pickup: null,
     dropoff: null,
     vias: [],
@@ -1819,7 +1820,7 @@
   function loadSavedRoutes() {
     try {
       const parsed = JSON.parse(localStorage.getItem(ROUTES_STORAGE_KEY) || '{"pinned":[],"recent":[]}');
-      // v9.1.2: purge pre-v9.0.8 multi-stop routes (stops were intermediate, now destinations after drop-off)
+      // v9.1.3: purge pre-v9.0.8 multi-stop routes (stops were intermediate, now destinations after drop-off)
       const keep = r => r && !(r.vias.length > 0 && r.destModel !== 2);
       const pinned = Array.isArray(parsed.pinned)
         ? parsed.pinned.map(sanitizeRouteRecord).filter(keep).slice(0, MAX_PINNED_ROUTES) : [];
@@ -2794,7 +2795,7 @@
   }
 
 
-  // v9.1.2 pass-through overrides: charges HERE toll data cannot be trusted on.
+  // v9.1.3 pass-through overrides: charges HERE toll data cannot be trusted on.
   // Genting entry RM5.00 per entry (private road charge since 28 May 2026);
   // Penang Bridge 1 & 2 RM5.74 car, island-bound only, island-to-mainland free.
   const GENTING_ENTRY_CENTS = 500;
@@ -2839,18 +2840,43 @@
       // Previous point mainland OR outside Penang area (e.g. KL) both mean bridge crossing to reach island
       if (isOnPenangIsland(seq[i]) === true && isOnPenangIsland(seq[i - 1]) !== true) islandBoundCrossings++;
     }
-    const isBridgePlaza = p => /jambatan (pulau pinang|sultan abdul halim)|penang (2nd )?bridge/i.test((p.name || '') + ' ' + (p.system || ''));
+    // Bridge toll may appear under several names: Jambatan Pulau Pinang,
+    // Jambatan Sultan Abdul Halim / JSAHMS, Batu Maung, or Bandar Cassia.
+    // NSE users pay ONE combined PLUS + bridge toll at Bandar Cassia
+    // Integrated Plaza (Plaza A), so a large fare there already includes
+    // the RM5.74 bridge charge and must not be topped up or overwritten.
+    const bridgeCoords = [
+      { lat: 5.3624, lng: 100.3948 }, // Penang Bridge 1, Perai
+      { lat: 5.2291, lng: 100.4371 }, // JSAHMS toll plaza
+      { lat: 5.2334, lng: 100.4534 }  // Bandar Cassia integrated plaza
+    ];
+    const isBridgePlaza = p => {
+      if (/jambatan (pulau pinang|sultan abdul halim)|penang (2nd |second )?bridge|bandar cassia|batu maung|jsahms|jk2pp/i.test((p.name || '') + ' ' + (p.system || ''))) return true;
+      if (Number.isFinite(Number(p.lat)) && Number.isFinite(Number(p.lng))) {
+        return bridgeCoords.some(c => (haversineKm(Number(p.lat), Number(p.lng), c.lat, c.lng) ?? 1e9) <= 2.0);
+      }
+      return false;
+    };
+    const hasSeparateBridgeFare = plazas.some(p => isBridgePlaza(p) && (Number(p.cents) || 0) <= 1000);
+    const isCombinedBridgeFare = p => isBridgePlaza(p) && (Number(p.cents) || 0) > 1000 && !hasSeparateBridgeFare;
     const bridgePlazas = plazas.filter(isBridgePlaza);
     if (islandBoundCrossings === 0) {
-      // Island-to-mainland (or no crossing): bridge toll must not be charged
-      for (let i = plazas.length - 1; i >= 0; i--) if (isBridgePlaza(plazas[i])) plazas.splice(i, 1);
+      // Island-to-mainland (or no crossing): remove bridge-only charges.
+      // A combined fare in this direction is the PLUS exit fare, keep it.
+      for (let i = plazas.length - 1; i >= 0; i--) {
+        if (isBridgePlaza(plazas[i]) && !isCombinedBridgeFare(plazas[i])) plazas.splice(i, 1);
+      }
     } else {
-      // Force correct amount on whatever HERE returned (old RM7.00 etc.)
-      bridgePlazas.slice(0, islandBoundCrossings).forEach(p => { p.cents = PENANG_BRIDGE_CENTS; p.verified = true; });
-      // Remove extra bridge charges beyond actual island-bound crossings
+      // Bridge-only fares: force correct RM5.74 (corrects old RM7.00).
+      // Combined PLUS + bridge fares: keep amount, bridge already included.
+      bridgePlazas.forEach(p => {
+        if ((Number(p.cents) || 0) <= 1000) p.cents = PENANG_BRIDGE_CENTS;
+        p.verified = true;
+      });
+      // Remove extra bridge-only charges beyond actual island-bound crossings
       let kept = 0;
       for (let i = plazas.length - 1; i >= 0; i--) {
-        if (!isBridgePlaza(plazas[i])) continue;
+        if (!isBridgePlaza(plazas[i]) || (Number(plazas[i].cents) || 0) > 1000) continue;
         kept++;
         if (kept > islandBoundCrossings) plazas.splice(i, 1);
       }
@@ -2858,12 +2884,13 @@
       if (bridgePlazas.length < islandBoundCrossings) {
         const bridges = [
           { name: 'Plaza Tol Jambatan Pulau Pinang', system: 'Penang Bridge (E36)', lat: 5.3624, lng: 100.3948 },
-          { name: 'Plaza Tol Jambatan Sultan Abdul Halim', system: 'Penang 2nd Bridge (E28)', lat: 5.2344, lng: 100.4328 }
+          { name: 'Plaza Tol Jambatan Sultan Abdul Halim', system: 'Penang 2nd Bridge (E28)', lat: 5.2291, lng: 100.4371 }
         ];
         const nearest = b => (routePoints || []).reduce((best, pt) => Math.min(best, haversineKm(pt.lat, pt.lng, b.lat, b.lng) ?? 1e9), 1e9);
+        const islandDest = seq.find(pt => isOnPenangIsland(pt) === true);
         const chosen = (routePoints && routePoints.length)
           ? bridges.reduce((a, b) => nearest(a) <= nearest(b) ? a : b)
-          : bridges[0];
+          : (islandDest && Number(islandDest.lat) < 5.35 ? bridges[1] : bridges[0]);
         for (let i = bridgePlazas.length; i < islandBoundCrossings; i++) {
           plazas.push({ system: chosen.system, name: chosen.name, cents: PENANG_BRIDGE_CENTS, currency: 'MYR', methodLabel: 'TnG / RFID', verified: true, lat: chosen.lat, lng: chosen.lng });
         }
@@ -2933,7 +2960,7 @@
     const unit = Math.max(1, s.roundingUnit);
     const customerTotal = Math.max(GUARANTEED_DRIVER_MIN_CENTS, Math.round(exactTotal / unit) * unit);
     const roundingAdjustment = customerTotal - exactTotal;
-    const commissionBase = baseFare + distanceFare; // v9.1.2: no commission on return leg
+    const commissionBase = baseFare + distanceFare; // v9.1.3: no commission on return leg
     const requestedDeduction = Math.min(s.adminMaximum, Math.max(s.adminMinimum, Math.round(commissionBase * (s.adminPercent / 100))));
     const deduction = Math.min(requestedDeduction, Math.max(0, customerTotal - GUARANTEED_DRIVER_MIN_CENTS));
     const driverGross = Math.max(GUARANTEED_DRIVER_MIN_CENTS, customerTotal - deduction);
@@ -3606,6 +3633,11 @@
       check('Penang bridge free island-to-mainland', applyPassThroughOverrides({ totalCents: 700, plazas: [{ name: 'Plaza Tol Jambatan Pulau Pinang', system: 'Penang Bridge (E36)', cents: 700 }] }, [islandPt, mainlandPt]).totalCents === 0);
       check('Penang bridge old RM7 forced to RM5.74', applyPassThroughOverrides({ totalCents: 700, plazas: [{ name: 'Plaza Tol Jambatan Sultan Abdul Halim', system: 'Penang 2nd Bridge (E28)', cents: 700 }] }, [mainlandPt, islandPt]).totalCents === 574);
       check('Penang bridge charged KL direct to island', applyPassThroughOverrides(emptyTolls(), [klPt, islandPt]).totalCents === 574);
+
+      check('Bandar Cassia combined PLUS+bridge fare not double charged', applyPassThroughOverrides({ totalCents: 4190, plazas: [{ name: 'Plaza Tol Bandar Cassia (Integrated)', system: 'Penang 2nd Bridge (E28) / PLUS (E1)', cents: 4190 }] }, [klPt, islandPt]).totalCents === 4190);
+      check('Bandar Cassia bridge-only old RM7 forced to RM5.74', applyPassThroughOverrides({ totalCents: 700, plazas: [{ name: 'Bandar Cassia Toll Plaza', system: 'E28', cents: 700 }] }, [mainlandPt, islandPt]).totalCents === 574);
+      check('Unnamed plaza at bridge coords recognised, no double charge', applyPassThroughOverrides({ totalCents: 574, plazas: [{ name: 'Unverified toll plaza #1', system: 'Expressway Toll', cents: 574, lat: 5.2334, lng: 100.4534 }] }, [klPt, islandPt]).totalCents === 574);
+      check('Split PLUS fare plus bridge fare corrected to RM5.74', applyPassThroughOverrides({ totalCents: 4316, plazas: [{ name: 'Plaza Tol Bandar Cassia (Integrated)', system: 'PLUS (E1)', cents: 3616 }, { name: 'Plaza Tol Jambatan Sultan Abdul Halim', system: 'Penang 2nd Bridge (E28)', cents: 700 }] }, [klPt, islandPt]).totalCents === 4190);
       check('Commission capped by adminMaximum setting', fare.deduction <= state.settings.adminMaximum);
       check('Commission cannot exceed transport fare', fare.deduction <= fare.transportFare);
       check('Driver collected income is at least 800 cents', fare.driverGross >= 800);
@@ -3750,7 +3782,7 @@
   }
 
 
-  /* ===== v9.1.2 consolidated customer booking (from RideDirect form) ===== */
+  /* ===== v9.1.3 consolidated customer booking (from RideDirect form) ===== */
   const booking = { ref:'',
     luggage:{ luggageLarge:0, luggageMedium:0, luggageSmall:0 } };
   const bkToast = msg => { const t=$('bk-toast'); t.textContent=msg; t.style.display='block';
