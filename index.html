@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://js.api.here.com; style-src 'self' 'unsafe-inline' https://js.api.here.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.hereapi.com https://*.here.com; worker-src blob:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="application-version" content="9.1.20">
+<meta name="application-version" content="9.1.22">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.20</title>
+<title>Rideshare MY Booking v9.1.22</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -511,7 +511,7 @@
     margin:4px 0 8px;
     flex-shrink:0;
   }
-  .route-selector-header {
+    .route-selector-header {
     font-size:11px;
     font-weight:700;
     color:#4a148c;
@@ -922,7 +922,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.20 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.22 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -942,7 +942,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.20</span>
+      <span class="version" id="app-version">v9.1.22</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1028,10 +1028,9 @@
       <span id="route-status"></span>
       <button id="retry-route-btn" class="retry-link" type="button" style="display:none">↻ Retry</button>
     </div>
-
     <div id="route-selector-container" aria-label="Available routes">
       <div class="route-selector-header">
-        <span>Routes Sorted by Best (fare + time)</span>
+        <span>Recommended routes</span>
         <span id="route-count-badge"></span>
       </div>
       <div id="route-options-list"></div>
@@ -1220,8 +1219,8 @@
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.20 -> v9.1.20 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.20';
+  // (v9.1.22 -> v9.1.22 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.22';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -3233,6 +3232,7 @@
     try {
       const origin = `${state.pickup.lat},${state.pickup.lng}`;
       const activeVias = state.vias.filter(v => v.lat != null && v.lng != null);
+      let processed;
       const dests = [state.dropoff, ...activeVias];
       const finalDest = dests[dests.length-1];
       const midDests = dests.slice(0,-1);
@@ -3253,7 +3253,7 @@
       if (!mainRes.ok) throw new Error('HERE Routing HTTP ' + mainRes.status);
       const mainData = await mainRes.json();
 
-      let processed = processHereRoutes(mainData.routes || [], activeVias, { isTollFreeCandidate: false });
+      processed = processHereRoutes(mainData.routes || [], activeVias, { isTollFreeCandidate: false });
 
       if (tollFreeRes && tollFreeRes.ok) {
         const tfData = await tollFreeRes.json();
@@ -3305,10 +3305,8 @@
     const shortest = sorted.reduce((b, r) => r.distanceKm < b.distanceKm ? r : b, sorted[0]);
     const fastest = sorted.reduce((b, r) => r.durationMin < b.durationMin ? r : b, sorted[0]);
     const tollFree = sorted.find(r => r.isTollFreeRoute);
-    const kept = [best];
-    if (shortest !== best) kept.push(shortest);
-    if (fastest !== shortest) kept.push(fastest);
-    if (tollFree && !kept.includes(tollFree)) kept.push(tollFree);
+    const kept = [];
+    [best, shortest, fastest, tollFree].forEach(r => { if (r && !kept.includes(r)) kept.push(r); });
 
     for (const route of sorted) {
       if (kept.includes(route)) continue;
@@ -3323,18 +3321,21 @@
     return kept.sort((a, b) => routeScore(a) - routeScore(b));
   }
 
+  // Curate, do not dump: Best, Cheapest, Fastest, Toll-free. Max 4 cards.
+  // Everything else stays one tap away under Show all.
+  function pickRecommendedIndexes(routes, selectedIndex = 0) {
+    if (!routes.length) return [];
+    const cheapest = routes.reduce((b, r, i) => (r.fare.customerTotal < routes[b].fare.customerTotal ||
+      (r.fare.customerTotal === routes[b].fare.customerTotal && r.durationMin < routes[b].durationMin)) ? i : b, 0);
+    const fastest = routes.reduce((b, r, i) => r.durationMin < routes[b].durationMin ? i : b, 0);
+    const tollFree = routes.findIndex(r => r.isTollFreeRoute);
+    const picked = [...new Set([0, cheapest, fastest, tollFree].filter(i => i >= 0))];
+    if (selectedIndex >= 0 && selectedIndex < routes.length && !picked.includes(selectedIndex)) picked.push(selectedIndex);
+    return picked.sort((a, b) => a - b);
+  }
   function getVisibleRouteIndexes() {
-    const total = state.routes.length;
-    if (state.routeListExpanded || total <= 5) return state.routes.map((_, i) => i);
-    const visible = state.routes.slice(0, 5).map((_, i) => i);
-    const fastestIndex = state.routes.reduce((best, route, i, arr) => route.durationMin < arr[best].durationMin ? i : best, 0);
-    const tollFreeIndex = state.routes.findIndex(r => r.isTollFreeRoute);
-    [fastestIndex, tollFreeIndex, state.selectedRouteIndex].forEach(requiredIndex => {
-      if (requiredIndex >= 0 && !visible.includes(requiredIndex)) {
-        visible[visible.length - 1] = requiredIndex;
-      }
-    });
-    return [...new Set(visible)].sort((a, b) => a - b);
+    if (state.routeListExpanded || state.routes.length <= 4) return state.routes.map((_, i) => i);
+    return pickRecommendedIndexes(state.routes, state.selectedRouteIndex);
   }
 
   // ============================================================
@@ -3344,32 +3345,19 @@
   function renderRouteOptions() {
     el.routeList.innerHTML = '';
     const received = state.routesReceivedCount ?? state.routes.length;
-    el.routeCount.textContent = `${state.routes.length} distinct · ${received} received`;
-    el.routeBox.style.display = state.routes.length ? 'flex' : 'none';
     const visibleIndexes = getVisibleRouteIndexes();
+    el.routeCount.textContent = `${visibleIndexes.length} shown · ${received} checked`;
+    el.routeBox.style.display = state.routes.length ? 'flex' : 'none';
     const fastestIndex = state.routes.reduce((best, route, i, arr) => route.durationMin < arr[best].durationMin ? i : best, 0);
-    const distanceValues = state.routes.map(r => r.distanceKm);
-    const timeValues = state.routes.map(r => r.durationMin);
-    const distanceRange = Math.max(1e-9, Math.max(...distanceValues) - Math.min(...distanceValues));
-    const timeRange = Math.max(1e-9, Math.max(...timeValues) - Math.min(...timeValues));
-    const bestBalanceIndex = state.routes.reduce((best, route, i) => {
-      const score = (route.distanceKm - Math.min(...distanceValues)) / distanceRange +
-        (route.durationMin - Math.min(...timeValues)) / timeRange;
-      const bestRoute = state.routes[best];
-      const bestScore = (bestRoute.distanceKm - Math.min(...distanceValues)) / distanceRange +
-        (bestRoute.durationMin - Math.min(...timeValues)) / timeRange;
-      return score < bestScore ? i : best;
-    }, 0);
+    const cheapestIndex = state.routes.reduce((best, route, i, arr) => route.fare.customerTotal < arr[best].fare.customerTotal ? i : best, 0);
 
-    visibleIndexes.forEach(idx => {
+    visibleIndexes.forEach((idx, pos) => {
       const rt = state.routes[idx];
       const activeTollCents = getActiveTollCentsForRoute(rt);
-      const shortestIdx = state.routes.reduce((b, r, i) => r.distanceKm < state.routes[b].distanceKm ? i : b, 0);
       const badges = [
         idx === 0 ? '<span class="route-badge-shortest">Best</span>' : '',
-        idx === shortestIdx && idx !== 0 ? '<span class="route-badge-shortest">Shortest</span>' : '',
+        idx === cheapestIndex && idx !== 0 ? '<span class="route-badge-shortest">Cheapest</span>' : '',
         idx === fastestIndex ? '<span class="route-badge-shortest">Fastest</span>' : '',
-        idx === bestBalanceIndex && idx !== fastestIndex && idx !== 0 ? '<span class="route-badge-shortest">Best Balance</span>' : '',
         (rt.isTollFreeRoute || activeTollCents === 0) ? '<span class="route-badge-tollfree">No Toll</span>' : ''
       ].filter(Boolean).join(' ');
 
@@ -3381,7 +3369,7 @@
       card.className = 'route-option-card' + (idx === state.selectedRouteIndex ? ' selected' : '');
       card.innerHTML = `
         <div class="route-opt-left">
-          <div class="route-opt-title">Option ${idx + 1} · ${formatDistanceKm(rt.distanceKm)} km ${badges}</div>
+          <div class="route-opt-title">Option ${pos + 1} · ${formatDistanceKm(rt.distanceKm)} km ${badges}</div>
           <div class="route-opt-meta-sub">Estimated travel time: ~${rt.durationMin} mins</div>
           ${document.body.classList.contains('mode-driver') && rt.tollInfo.plazas.length ? `<div class="route-opt-meta-sub">${rt.tollInfo.plazas.map(p => escHtml(p.name) + ' ' + rm(p.cents)).join(' · ')}</div>` : ''}
         </div>
@@ -3394,9 +3382,9 @@
       el.routeList.appendChild(card);
     });
 
-    const canExpand = state.routes.length > 5;
+    const canExpand = state.routes.length > visibleIndexes.length;
     el.routeExpandBtn.style.display = canExpand ? 'block' : 'none';
-    el.routeExpandBtn.textContent = state.routeListExpanded ? 'Show fewer routes' : `Show all ${state.routes.length} distinct routes`;
+    el.routeExpandBtn.textContent = state.routeListExpanded ? 'Show recommended only' : `Show all ${state.routes.length} routes`;
     el.routeExpandBtn.setAttribute('aria-expanded', String(state.routeListExpanded));
   }
 
@@ -3609,7 +3597,7 @@
     const short = pt => pt ? String(pt.title || '').split(',')[0] : '';
     const set = (id, txt) => { const n = $(id); if (n) n.textContent = txt; };
     set('nav-pickup-label', short(state.pickup));
-    set('nav-destination-label', 'Via selected Option ' + (state.selectedRouteIndex + 1) + (stops.length > 1 ? ' · ' + stops.length + ' destinations' : ' · ' + short(stops[0])));
+    set('nav-destination-label', 'Via selected route' + (stops.length > 1 ? ' · ' + stops.length + ' destinations' : ' · ' + short(stops[0])));
     const next = stops[state.nextStopIndex];
     set('nav-next-label', next ? 'Destination ' + (state.nextStopIndex + 1) + ': ' + short(next) : '');
     const nb = $('nav-next-btn'); if (nb) nb.style.display = stops.length > 1 ? '' : 'none';
@@ -4090,6 +4078,8 @@
     check('Shaping points force selected route, max 8, ordered', (() => { const pts = Array.from({length:101},(_,i)=>({lat:3+i*0.001,lng:101.4})); const sp = shapingPoints(pts,8); return sp.length===8 && sp.every((p,i)=>i===0||p._idx>sp[i-1]._idx); })());
     check('sanitizeText strips control chars and caps length', sanitizeText('A\u0007B  C', 3) === 'A B' && sanitizeText('x'.repeat(300)).length === 200);
     check('gmapsCoord rejects invalid coordinates', gmapsCoord({lat:999,lng:101}) === '' && gmapsCoord({lat:3.1,lng:101.4}) === '3.1,101.4');
+    check('dedupe never duplicates best=fastest route', (() => { const mk=(d,t,toll)=>({distanceKm:d,durationMin:t,isTollFreeRoute:false,fare:{customerTotal:6000,tollCents:toll}}); const a=mk(41.8,50,221),b=mk(41.0,50,760),c=mk(44.9,64,0); c.isTollFreeRoute=true; const out=filterNearDuplicateRoutes([a,b,c],1.0,5); return out.length===3 && new Set(out).size===3; })());
+    check('recommended routes capped at best+cheapest+fastest', (() => { const mk=(fare,t)=>({durationMin:t,fare:{customerTotal:fare}}); const rs=[mk(6500,50),mk(6500,50),mk(6900,50),mk(6700,60),mk(7000,64),mk(6300,70)]; const p=pickRecommendedIndexes(rs,0); return p.length===3 && p.includes(0) && p.includes(5); })());
     check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
