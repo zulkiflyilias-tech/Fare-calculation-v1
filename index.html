@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.10</title>
+<title>Rideshare MY Booking v9.1.11</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -912,7 +912,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.10 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.11 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -932,7 +932,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.10</span>
+      <span class="version" id="app-version">v9.1.11</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1178,8 +1178,8 @@
   // + RM0.30/extra traffic minute + RM2 extra pax + RM2/luggage point over 3
   // + RM10 airport OR RM0.25/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.10 -> v9.1.10 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.10';
+  // (v9.1.11 -> v9.1.11 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.11';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -2936,13 +2936,24 @@
         const hereSeg = plazas.find(p => (p.name || '').toLowerCase().includes(seg.key) && (Number(p.cents) || 0) <= 1000 && !/link road/i.test(p.name || ''));
         if (hereSeg && seg.key !== 'link road' && !(seg.key === 'bandar cassia' && (Number(hereSeg.cents) || 0) === PENANG_BRIDGE_CENTS)) hereSeg.cents = seg.cents;
         const already = plazas.some(p =>
-          (p.name || '').toLowerCase().includes(seg.key) ||
+          (seg.key === 'bandar cassia'
+            ? (/changkat/i.test(p.name || '') || (Number(p.cents) || 0) === seg.cents)
+            : (p.name || '').toLowerCase().includes(seg.key)) ||
           ((Number(p.cents) || 0) === seg.cents && (seg.key === 'lekir' || (p.system || '').includes(seg.system.split(' ')[0]))) ||
           (seg.key === 'bandar cassia' && isBridgePlaza(p) && (Number(p.cents) || 0) > 1000 && !hasSeparateBridgeFare) ||
           (seg.key === 'link road' && isBridgePlaza(p) && (Number(p.cents) || 0) > 1000));
         if (already) return;
         plazas.push({ system: seg.system, name: seg.name, cents: seg.cents, currency: 'MYR', methodLabel: 'TnG / RFID', verified: true, lat: seg.b.lat, lng: seg.b.lng });
       });
+      // PLUS via Guthrie: HERE sometimes returns only bridge RM5.74 at
+      // Bandar Cassia Integrated, dropping closed-system PLUS fare.
+      // Sungai Buloh -> Bandar Cassia actual RM32.74 (seen return route).
+      const hasElmina = plazas.some(p => /elmina/i.test(p.name || ''));
+      const hasRawang = plazas.some(p => /rawang/i.test(p.name || ''));
+      const hasBigPlus = plazas.some(p => (Number(p.cents) || 0) > 1000);
+      if (hasElmina && hasRawang && !hasBigPlus && nearRoute({ lat: 5.2334, lng: 100.4534 })) {
+        plazas.push({ system: 'PLUS (E1)', name: 'Plaza Tol Bandar Cassia (Sungai Buloh \u2192 Bandar Cassia)', cents: 3274, currency: 'MYR', methodLabel: 'TnG / RFID', verified: true, lat: 5.2334, lng: 100.4534 });
+      }
       // Relabel a bare Lekir fare: RM13.12 is the Lekir -> Taiping Selatan segment
       plazas.forEach(p => {
         if ((Number(p.cents) || 0) === 1312 && /lekir/i.test(p.name || '') && !/taiping/i.test(p.name || '')) {
