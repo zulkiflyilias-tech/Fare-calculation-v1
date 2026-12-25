@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="application-version" content="9.1.4">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.17</title>
+<title>Rideshare MY Booking v9.1.18</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -920,7 +920,7 @@
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.17 long screenshot: page scrolls, map not sticky/fixed */
+  /* v9.1.18 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -940,7 +940,7 @@
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.17</span>
+      <span class="version" id="app-version">v9.1.18</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1192,8 +1192,8 @@
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.17 -> v9.1.17 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.17';
+  // (v9.1.18 -> v9.1.18 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.18';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -3486,6 +3486,45 @@
     if (wp.length) p.set('waypoints', wp.join('|'));
     return 'https://www.google.com/maps/dir/?' + p.toString();
   }
+  // Force Google onto the selected HERE route: Google only received
+  // origin/destination before, so it recalculated its own fastest route
+  // (14 km) instead of the quoted Option 1 (12.3 km). Sample shaping
+  // waypoints from the HERE polyline; Google URL allows 9 waypoints.
+  function nearestPointIndex(points, pt) {
+    let best = 0, bestD = Infinity;
+    points.forEach((p, i) => { const d = haversineKm(p.lat, p.lng, pt.lat, pt.lng) ?? Infinity; if (d < bestD) { bestD = d; best = i; } });
+    return best;
+  }
+  function shapingPoints(points, max = 8) {
+    if (!Array.isArray(points) || points.length < 3 || max < 1) return [];
+    const cum = [0];
+    for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + (haversineKm(points[i-1].lat, points[i-1].lng, points[i].lat, points[i].lng) || 0));
+    const total = cum[cum.length - 1];
+    if (total < 1) return [];
+    const out = [];
+    for (let k = 1; k <= max; k++) {
+      const target = total * k / (max + 1);
+      if (target < 0.3 || total - target < 0.3) continue;
+      let idx = cum.findIndex(c => c >= target);
+      if (idx < 0) idx = points.length - 1;
+      const pt = points[idx];
+      if (!out.length || (haversineKm(out[out.length-1].lat, out[out.length-1].lng, pt.lat, pt.lng) || 0) > 0.2) out.push({ ...pt, _idx: idx });
+    }
+    return out;
+  }
+  function selectedRouteWaypoints(stops) {
+    const pts = state.lastCalc?.points || [];
+    const midStops = stops.slice(0, -1).map(pt => ({ ...pt, _idx: pts.length ? nearestPointIndex(pts, pt) : 0 }));
+    const shaping = shapingPoints(pts, Math.max(0, 9 - midStops.length));
+    return [...midStops, ...shaping].sort((a, b) => a._idx - b._idx).slice(0, 9);
+  }
+  function legWaypoints(fromPt, toPt) {
+    const pts = state.lastCalc?.points || [];
+    if (pts.length < 3 || !fromPt || !toPt) return [];
+    const a = nearestPointIndex(pts, fromPt), b = nearestPointIndex(pts, toPt);
+    if (b <= a) return [];
+    return shapingPoints(pts.slice(a, b + 1), 6);
+  }
   function navStops() { return destinationList(); }
   function renderNavHandoff() {
     const stops = navStops();
@@ -3493,7 +3532,7 @@
     const short = pt => pt ? String(pt.title || '').split(',')[0] : '';
     const set = (id, txt) => { const n = $(id); if (n) n.textContent = txt; };
     set('nav-pickup-label', short(state.pickup));
-    set('nav-destination-label', stops.length > 1 ? 'All ' + stops.length + ' destinations' : short(stops[0]));
+    set('nav-destination-label', 'Via selected Option ' + (state.selectedRouteIndex + 1) + (stops.length > 1 ? ' · ' + stops.length + ' destinations' : ' · ' + short(stops[0])));
     const next = stops[state.nextStopIndex];
     set('nav-next-label', next ? 'Destination ' + (state.nextStopIndex + 1) + ': ' + short(next) : '');
     const nb = $('nav-next-btn'); if (nb) nb.style.display = stops.length > 1 ? '' : 'none';
@@ -3503,11 +3542,12 @@
   $('nav-pickup-btn').onclick = () => { if (state.pickup) openNav(gmapsDirUrl(null, state.pickup)); };
   $('nav-destination-btn').onclick = () => {
     const stops = navStops(); if (!stops.length) return;
-    openNav(gmapsDirUrl(state.pickup, stops[stops.length - 1], stops.slice(0, -1)));
+    openNav(gmapsDirUrl(state.pickup, stops[stops.length - 1], selectedRouteWaypoints(stops)));
   };
   $('nav-next-btn').onclick = () => {
     const stops = navStops(); const target = stops[state.nextStopIndex]; if (!target) return;
-    openNav(gmapsDirUrl(null, target));
+    const fromPt = state.nextStopIndex === 0 ? state.pickup : stops[state.nextStopIndex - 1];
+    openNav(gmapsDirUrl(null, target, legWaypoints(fromPt, target)));
     state.nextStopIndex = Math.min(state.nextStopIndex + 1, stops.length - 1);
     renderNavHandoff();
   };
@@ -3950,6 +3990,7 @@
     check('Airport guard accepts KLIA and Penang Airport', isAirportName('KLIA Terminal 1, Sepang') && isAirportName('Penang International Airport (PEN)'));
     check('Urban zone Bukit Bintang map pin', calcFare(10, { title: 'Kapar Town', lat: 3.138, lng: 101.375 }, { title: 'Jalan Alor', lat: 3.1478, lng: 101.7132 }).urbanSurcharge === 300);
     check('Google Maps handoff URL has origin, waypoint, destination', (() => { const u = gmapsDirUrl({lat:3.1,lng:101.4}, {lat:3.2,lng:101.7}, [{lat:3.15,lng:101.6}]); return u.includes('origin=3.1%2C101.4') && u.includes('waypoints=3.15%2C101.6') && u.includes('destination=3.2%2C101.7'); })());
+    check('Shaping points force selected route, max 8, ordered', (() => { const pts = Array.from({length:101},(_,i)=>({lat:3+i*0.001,lng:101.4})); const sp = shapingPoints(pts,8); return sp.length===8 && sp.every((p,i)=>i===0||p._idx>sp[i-1]._idx); })());
     check('API key sanitizer rejects junk and accepts key shape',
         sanitizeApiKey('  not a key!! ') === '' &&
         sanitizeApiKey('AbC_123-xyzABC_123-xyzABC') === 'AbC_123-xyzABC_123-xyzABC');
