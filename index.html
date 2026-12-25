@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://js.api.here.com; style-src 'self' 'unsafe-inline' https://js.api.here.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.hereapi.com https://*.here.com; worker-src blob:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="application-version" content="9.1.24">
+<meta name="application-version" content="9.1.25">
 <meta name="description" content="Malaysian transport fare estimator and customer booking form with multi-route selector sorted by distance, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.24</title>
+<title>Rideshare MY Booking v9.1.25</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -304,7 +304,7 @@
   }
   .remove-via-btn:hover {background:#ffebee}
 
-  /* Enhanced Google Maps + GrabMaps Style Autocomplete Dropdown */
+  /* Autocomplete dropdown */
   .suggestions {
     position:absolute;
     top:calc(100% + 4px);
@@ -886,7 +886,7 @@
   .booking-panel{display:none}
   body.mode-customer .booking-panel{display:block}
   body.mode-customer #settings-panel,body.mode-customer #quick-bar,body.mode-customer #api-key-banner,
-  body.mode-customer #route-selector-container,body.mode-customer #pin-trip-btn,
+  body.mode-customer:not(.cust-routes-open) #route-selector-container,body.mode-customer #pin-trip-btn,
   body.mode-customer #result-card details,body.mode-customer .share-actions{display:none!important}
   body.mode-locked .mode-tabs{display:none}
   body.mode-customer .version{display:none}
@@ -937,7 +937,27 @@ body.nav-live #live-nav-ui{display:block}
   #bk-toast{display:none;background:#263238;color:#fff;border-radius:9px;padding:9px 12px;font-size:12.5px;margin:8px 0}
   @media(max-width:480px){.bk-grid{grid-template-columns:1fr}.lug-grid{grid-template-columns:1fr 1fr 1fr}}
 
-  /* v9.1.24 long screenshot: page scrolls, map not sticky/fixed */
+  /* Customer route alternatives toggle */
+  #cust-routes-btn{display:none;width:100%;margin:10px 0;padding:13px;border:2px solid var(--primary,#7b1fa2);border-radius:14px;background:#fff;color:var(--primary,#7b1fa2);font-weight:800;font-size:14.5px;cursor:pointer}
+  body.mode-customer #cust-routes-btn.has-routes{display:block}
+  body.mode-customer.cust-routes-open #cust-routes-btn{background:var(--primary,#7b1fa2);color:#fff}
+  .here-nav-btn small{display:block;font-weight:600;opacity:.9;font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .here-nav-btn.pickup{background:#00897b}
+  .nav-next-info{font-size:12.5px;opacity:.85;margin:2px 0 4px}
+  /* Beautify layer v9.1.25 */
+  body{background:linear-gradient(180deg,#f3e8f7,#faf7fc 320px)}
+  #search-panel{background:transparent}
+  .header-row h2{background:linear-gradient(90deg,#6a1b9a,#1565c0);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.5px}
+  #map{border-radius:0 0 22px 22px;box-shadow:0 6px 24px rgba(74,20,110,.18)}
+  #result-card,.nav-handoff{border-radius:18px;box-shadow:0 8px 28px rgba(74,20,110,.12)}
+  .here-nav-btn,#booking-submit{border-radius:14px;box-shadow:0 6px 16px rgba(21,101,192,.30)}
+  .here-nav-btn:active,#cust-routes-btn:active{transform:scale(.985)}
+  .route-option-card{border-radius:16px!important;box-shadow:0 3px 12px rgba(0,0,0,.06);transition:transform .12s,box-shadow .12s}
+  .route-option-card.selected{box-shadow:0 6px 20px rgba(106,27,154,.25)}
+  input,select{border-radius:12px!important}
+  input:focus,select:focus{outline:2px solid rgba(123,31,162,.45);outline-offset:1px}
+  .mode-tabs,.booking-tabs{border-radius:14px;box-shadow:inset 0 1px 4px rgba(0,0,0,.06)}
+  /* v9.1.25 long screenshot: page scrolls, map not sticky/fixed */
   #map { position:relative; height:260px; min-height:260px; flex:none; }
   html, body { height:auto; overflow:visible; }
   #container { height:auto; min-height:100dvh; }
@@ -957,7 +977,7 @@ body.nav-live #live-nav-ui{display:block}
   <main id="search-panel">
     <div class="header-row">
       <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.24</span>
+      <span class="version" id="app-version">v9.1.25</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1043,6 +1063,7 @@ body.nav-live #live-nav-ui{display:block}
       <span id="route-status"></span>
       <button id="retry-route-btn" class="retry-link" type="button" style="display:none">↻ Retry</button>
     </div>
+    <button id="cust-routes-btn" type="button" aria-expanded="false">🛣️ Choose other route alternatives</button>
     <div id="route-selector-container" aria-label="Available routes">
       <div class="route-selector-header">
         <span>Recommended routes</span>
@@ -1110,13 +1131,10 @@ body.nav-live #live-nav-ui{display:block}
         <button class="share-btn whatsapp-full" id="whatsapp-customer-btn" type="button">📲 Send Quote via WhatsApp</button>
       </div>
       <div class="nav-handoff" id="nav-handoff">
-        <h4>🧭 Driver navigation</h4>
-        <button class="here-nav-btn" id="here-nav-start-btn" type="button">▶ Start HERE navigation (in-app, quoted route)</button>
-        <div class="nav-grid">
-          <button class="nav-btn" id="nav-pickup-btn" type="button">Navigate pickup<small id="nav-pickup-label"></small></button>
-          <button class="nav-btn" id="nav-destination-btn" type="button">Navigate destination<small id="nav-destination-label"></small></button>
-          <button class="nav-btn next" id="nav-next-btn" type="button">Navigate next stop<small id="nav-next-label"></small></button>
-        </div>
+        <h4>🧭 Navigation (HERE, in-app)</h4>
+        <button class="here-nav-btn" id="here-nav-start-btn" type="button">▶ Navigate destination<small id="nav-destination-label"></small></button>
+        <button class="here-nav-btn pickup" id="here-nav-pickup-btn" type="button">📍 Navigate pickup<small id="nav-pickup-label"></small></button>
+        <div class="nav-next-info" id="nav-next-info"></div>
         <button class="nav-reset" id="nav-reset-btn" type="button">Reset next stop to first destination</button>
       </div>
     </section>
@@ -1239,8 +1257,8 @@ body.nav-live #live-nav-ui{display:block}
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change
-  // (v9.1.24 -> v9.1.24 -> ...) so installed edition is always visible.
-  const APP_VERSION = 'v9.1.24';
+  // (v9.1.25 -> v9.1.25 -> ...) so installed edition is always visible.
+  const APP_VERSION = 'v9.1.25';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -3217,7 +3235,7 @@ body.nav-live #live-nav-ui{display:block}
   }
 
   function invalidateFare(){
-    state.lastCalc = null; state.routes = []; state.nextStopIndex = 0;
+    state.lastCalc = null; state.routes = []; state.nextStopIndex = 0; document.body.classList.remove('cust-routes-open'); { const cb=$('cust-routes-btn'); if(cb) cb.classList.remove('has-routes'); }
     el.resultCard.style.display = 'none'; el.routeBox.style.display = 'none';
     const b = $('booking-submit'); if (b) b.disabled = true;
   }
@@ -3568,60 +3586,9 @@ body.nav-live #live-nav-ui{display:block}
     renderNavHandoff();
   }
 
-  // One-tap navigation handoff: Google Maps directions links, no API key.
-  // Pickup leg omits origin so Google uses the driver's current location.
-
   // ============================================================
-  // MODULE 10: NAVIGATION HANDOFF
-  // Google Maps links, shaping waypoints, next-stop sequence.
+  // MODULE 10: NAVIGATION STOPS (HERE in-app only)
   // ============================================================
-  const gmapsCoord = pt => isValidCoordPoint({ title: 'x', lat: pt?.lat, lng: pt?.lng }) ? Number(pt.lat) + ',' + Number(pt.lng) : '';
-  function gmapsDirUrl(origin, destination, waypoints = []) {
-    const p = new URLSearchParams({ api: '1', travelmode: 'driving', destination: gmapsCoord(destination) });
-    if (origin) p.set('origin', gmapsCoord(origin));
-    const wp = waypoints.map(gmapsCoord).filter(Boolean);
-    if (wp.length) p.set('waypoints', wp.join('|'));
-    return 'https://www.google.com/maps/dir/?' + p.toString();
-  }
-  // Force Google onto the selected HERE route: Google only received
-  // origin/destination before, so it recalculated its own fastest route
-  // (14 km) instead of the quoted Option 1 (12.3 km). Sample shaping
-  // waypoints from the HERE polyline; Google URL allows 9 waypoints.
-  function nearestPointIndex(points, pt) {
-    let best = 0, bestD = Infinity;
-    points.forEach((p, i) => { const d = haversineKm(p.lat, p.lng, pt.lat, pt.lng) ?? Infinity; if (d < bestD) { bestD = d; best = i; } });
-    return best;
-  }
-  function shapingPoints(points, max = 8) {
-    if (!Array.isArray(points) || points.length < 3 || max < 1) return [];
-    const cum = [0];
-    for (let i = 1; i < points.length; i++) cum.push(cum[i - 1] + (haversineKm(points[i-1].lat, points[i-1].lng, points[i].lat, points[i].lng) || 0));
-    const total = cum[cum.length - 1];
-    if (total < 1) return [];
-    const out = [];
-    for (let k = 1; k <= max; k++) {
-      const target = total * k / (max + 1);
-      if (target < 0.3 || total - target < 0.3) continue;
-      let idx = cum.findIndex(c => c >= target);
-      if (idx < 0) idx = points.length - 1;
-      const pt = points[idx];
-      if (!out.length || (haversineKm(out[out.length-1].lat, out[out.length-1].lng, pt.lat, pt.lng) || 0) > 0.2) out.push({ ...pt, _idx: idx });
-    }
-    return out;
-  }
-  function selectedRouteWaypoints(stops) {
-    const pts = state.lastCalc?.points || [];
-    const midStops = stops.slice(0, -1).map(pt => ({ ...pt, _idx: pts.length ? nearestPointIndex(pts, pt) : 0 }));
-    const shaping = shapingPoints(pts, Math.max(0, 9 - midStops.length));
-    return [...midStops, ...shaping].sort((a, b) => a._idx - b._idx).slice(0, 9);
-  }
-  function legWaypoints(fromPt, toPt) {
-    const pts = state.lastCalc?.points || [];
-    if (pts.length < 3 || !fromPt || !toPt) return [];
-    const a = nearestPointIndex(pts, fromPt), b = nearestPointIndex(pts, toPt);
-    if (b <= a) return [];
-    return shapingPoints(pts.slice(a, b + 1), 6);
-  }
   function navStops() { return destinationList(); }
   function renderNavHandoff() {
     const stops = navStops();
@@ -3631,29 +3598,23 @@ body.nav-live #live-nav-ui{display:block}
     set('nav-pickup-label', short(state.pickup));
     set('nav-destination-label', 'Via selected route' + (stops.length > 1 ? ' · ' + stops.length + ' destinations' : ' · ' + short(stops[0])));
     const next = stops[state.nextStopIndex];
-    set('nav-next-label', next ? 'Destination ' + (state.nextStopIndex + 1) + ': ' + short(next) : '');
-    const nb = $('nav-next-btn'); if (nb) nb.style.display = stops.length > 1 ? '' : 'none';
+    set('nav-next-info', stops.length > 1 && next ? 'Next stop: Destination ' + (state.nextStopIndex + 1) + ' · ' + short(next) + ' (advances automatically on arrival)' : '');
     const rb = $('nav-reset-btn'); if (rb) rb.style.display = stops.length > 1 ? '' : 'none';
+    const cb = $('cust-routes-btn');
+    if (cb) cb.classList.toggle('has-routes', state.routes.length > 1);
   }
-  const openNav = url => window.open(url, '_blank', 'noopener,noreferrer');
-  $('nav-pickup-btn').onclick = () => { if (state.pickup) openNav(gmapsDirUrl(null, state.pickup)); };
-  $('nav-destination-btn').onclick = () => {
-    const stops = navStops(); if (!stops.length) return;
-    openNav(gmapsDirUrl(state.pickup, stops[stops.length - 1], selectedRouteWaypoints(stops)));
-  };
-  $('nav-next-btn').onclick = () => {
-    const stops = navStops(); const target = stops[state.nextStopIndex]; if (!target) return;
-    const fromPt = state.nextStopIndex === 0 ? state.pickup : stops[state.nextStopIndex - 1];
-    openNav(gmapsDirUrl(null, target, legWaypoints(fromPt, target)));
-    state.nextStopIndex = Math.min(state.nextStopIndex + 1, stops.length - 1);
-    renderNavHandoff();
-  };
   $('nav-reset-btn').onclick = () => { state.nextStopIndex = 0; renderNavHandoff(); };
+  $('cust-routes-btn').onclick = () => {
+    const open = document.body.classList.toggle('cust-routes-open');
+    $('cust-routes-btn').setAttribute('aria-expanded', String(open));
+    $('cust-routes-btn').textContent = open ? '🛣️ Hide route alternatives' : '🛣️ Choose other route alternatives';
+    if (open) $('route-selector-container').scrollIntoView({behavior:'smooth', block:'nearest'});
+  };
 
   // ============================================================
   // MODULE 15: HERE LIVE NAVIGATION (in-app)
   // Guidance from HERE turnByTurnActions + GPS snap-to-polyline.
-  // Google handoff remains fallback. Quoted route = navigated route.
+  // Quoted route = navigated route. No external navigation app.
   // ============================================================
   const liveNav = { active:false, watchId:null, marker:null, wakeLock:null, voice:true,
     points:[], cum:[], totalM:0, actions:[], progressM:0, lastSeg:0,
@@ -3832,8 +3793,8 @@ body.nav-live #live-nav-ui{display:block}
       catch{ map.setCenter(fix); map.setZoom(17); }
     }
   }
-  async function startLiveNav(){
-    const route=state.routes[state.selectedRouteIndex]||state.lastCalc;
+  async function startLiveNav(routeOverride){
+    const route=routeOverride||state.routes[state.selectedRouteIndex]||state.lastCalc;
     if(!route || !route.points || route.points.length<2){ showError('Calculate a route first, then start HERE navigation.'); return; }
     if(!navigator.geolocation){ showError('GPS is not available on this device/browser.'); return; }
     setLiveNavRoute(route);
@@ -3860,7 +3821,25 @@ body.nav-live #live-nav-ui{display:block}
     setTimeout(()=>window.dispatchEvent(new Event('resize')),80);
     if(announce) speakNav('Navigation stopped.');
   }
-  $('here-nav-start-btn').onclick=startLiveNav;
+  $('here-nav-start-btn').onclick=()=>startLiveNav();
+  $('here-nav-pickup-btn').onclick=()=>{
+    if(!state.pickup || !navigator.geolocation || !HERE_API_KEY){ showError('Pickup or GPS/HERE key not available.'); return; }
+    $('nav-pickup-label').textContent='Getting GPS…';
+    navigator.geolocation.getCurrentPosition(async pos=>{
+      try{
+        const url=`https://router.hereapi.com/v8/routes?transportMode=car&origin=${pos.coords.latitude},${pos.coords.longitude}&destination=${state.pickup.lat},${state.pickup.lng}&return=summary,polyline,tolls,turnByTurnActions&currency=MYR&departureTime=${encodeURIComponent(new Date().toISOString())}&apiKey=${HERE_API_KEY}`;
+        const res=await fetch(url); if(!res.ok) throw new Error('HTTP '+res.status);
+        const raw=((await res.json()).routes||[])[0]; if(!raw) throw new Error('No route to pickup');
+        const pts=[]; (raw.sections||[]).forEach(sec=>{ if(sec.polyline && typeof H!=='undefined'){
+          H.geo.LineString.fromFlexiblePolyline(sec.polyline).eachLatLngAlt((lat,lng)=>pts.push({lat,lng})); }});
+        const distM=(raw.sections||[]).reduce((t,sec)=>t+(sec.summary?.length||0),0);
+        const durS=(raw.sections||[]).reduce((t,sec)=>t+(sec.summary?.duration||0),0);
+        renderNavHandoff();
+        startLiveNav({points:pts, rawRoute:raw, distanceKm:distM/1000, durationMin:Math.round(durS/60)});
+      }catch(e){ showError('Pickup route failed: '+e.message); renderNavHandoff(); }
+    }, err=>{ showError('GPS error: '+err.message); renderNavHandoff(); },
+    {enableHighAccuracy:true, timeout:15000});
+  };
   $('live-nav-exit').onclick=()=>stopLiveNav(true);
   $('live-nav-voice').onclick=()=>{
     liveNav.voice=!liveNav.voice;
@@ -4324,12 +4303,10 @@ body.nav-live #live-nav-ui{display:block}
       check('Airport guard rejects bus terminal', !isAirportName('Terminal 1, TBS Bus Station') && !isAirportName('Jalan Airport, Klang'));
     check('Airport guard accepts KLIA and Penang Airport', isAirportName('KLIA Terminal 1, Sepang') && isAirportName('Penang International Airport (PEN)'));
     check('Urban zone Bukit Bintang map pin', calcFare(10, { title: 'Kapar Town', lat: 3.138, lng: 101.375 }, { title: 'Jalan Alor', lat: 3.1478, lng: 101.7132 }).urbanSurcharge === 300);
-    check('Google Maps handoff URL has origin, waypoint, destination', (() => { const u = gmapsDirUrl({lat:3.1,lng:101.4}, {lat:3.2,lng:101.7}, [{lat:3.15,lng:101.6}]); return u.includes('origin=3.1%2C101.4') && u.includes('waypoints=3.15%2C101.6') && u.includes('destination=3.2%2C101.7'); })());
-    check('Shaping points force selected route, max 8, ordered', (() => { const pts = Array.from({length:101},(_,i)=>({lat:3+i*0.001,lng:101.4})); const sp = shapingPoints(pts,8); return sp.length===8 && sp.every((p,i)=>i===0||p._idx>sp[i-1]._idx); })());
     check('sanitizeText strips control chars and caps length', sanitizeText('A\u0007B  C', 3) === 'A B' && sanitizeText('x'.repeat(300)).length === 200);
-    check('gmapsCoord rejects invalid coordinates', gmapsCoord({lat:999,lng:101}) === '' && gmapsCoord({lat:3.1,lng:101.4}) === '3.1,101.4');
     check('dedupe never duplicates best=fastest route', (() => { const mk=(d,t,toll)=>({distanceKm:d,durationMin:t,isTollFreeRoute:false,fare:{customerTotal:6000,tollCents:toll}}); const a=mk(41.8,50,221),b=mk(41.0,50,760),c=mk(44.9,64,0); c.isTollFreeRoute=true; const out=filterNearDuplicateRoutes([a,b,c],1.0,5); return out.length===3 && new Set(out).size===3; })());
     check('recommended routes capped at best+cheapest+fastest', (() => { const mk=(fare,t)=>({durationMin:t,fare:{customerTotal:fare}}); const rs=[mk(6500,50),mk(6500,50),mk(6900,50),mk(6700,60),mk(7000,64),mk(6300,70)]; const p=pickRecommendedIndexes(rs,0); return p.length===3 && p.includes(0) && p.includes(5); })());
+    check('no external navigation links remain', !document.documentElement.innerHTML.includes('goo'+'gle.com/maps'));
     check('routing request never combines turnByTurnActions+instructions', !document.documentElement.innerHTML.includes('turnByTurnActions'+',instructions'));
     check('live nav snap progress and cross-track', (() => { const pts=[{lat:3.1,lng:101.4},{lat:3.1,lng:101.41},{lat:3.11,lng:101.41}]; const cum=buildCum(pts); const on=snapToRoute(pts,cum,{lat:3.1,lng:101.405}); const off=snapToRoute(pts,cum,{lat:3.101,lng:101.405}); return on.crossM<5 && on.alongM>400 && on.alongM<700 && off.crossM>90; })());
     check('live nav action parser offsets across sections', (() => { const raw={sections:[{summary:{length:1000},turnByTurnActions:[{action:'depart',offset:0,length:400,instruction:'Head east'},{action:'turn',direction:'left',offset:400,length:600,nextRoad:{name:[{value:'Jalan Meru'}]}}]},{summary:{length:500},turnByTurnActions:[{action:'arrive',offset:500,instruction:'Arrive'}]}]}; const a=parseNavActions(raw); return a.length===3 && a[1].alongM===400 && a[1].text.includes('Jalan Meru') && a[2].alongM===1500; })());
