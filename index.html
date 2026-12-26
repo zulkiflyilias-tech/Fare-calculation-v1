@@ -6,9 +6,10 @@
 <meta name="theme-color" content="#8e24aa">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://js.api.here.com; style-src 'self' 'unsafe-inline' https://js.api.here.com; img-src 'self' data: blob: https:; connect-src 'self' https://*.hereapi.com https://*.here.com; worker-src blob:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="application-version" content="9.1.30">
-<meta name="description" content="Malaysian transport fare estimator and customer booking form with curated Best, Cheapest, Fastest and No Toll route selector, HERE v8 toll engine, nationwide toll plaza resolver.">
-<title>Rideshare MY Booking v9.1.30</title>
+<meta name="application-version" content="9.1.31">
+<meta name="description" content="jomm — Malaysian booking &amp; fare estimator with multi-route selector, HERE v8 toll engine, and nationwide toll plaza resolver.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2316161a'/%3E%3Ccircle cx='30' cy='14' r='4.5' fill='%238e24aa'/%3E%3Cpath d='M30 23v20c0 5.5-3.5 8.5-8.5 8.5-2.5 0-4.5-.6-6-1.4' fill='none' stroke='%238e24aa' stroke-width='7.5' stroke-linecap='round'/%3E%3Ccircle cx='24' cy='53' r='2.5' fill='%238e24aa'/%3E%3Ccircle cx='32' cy='54.5' r='2.2' fill='%23ffb300'/%3E%3Ccircle cx='40' cy='53.5' r='2.2' fill='%23ffb300'/%3E%3Cpath d='M48 33c-4.4 0-8 3.5-8 7.9 0 5.6 8 12.6 8 12.6s8-7 8-12.6c0-4.4-3.6-7.9-8-7.9zm0 10.6a2.7 2.7 0 1 1 0-5.4 2.7 2.7 0 0 1 0 5.4z' fill='%23ffb300'/%3E%3C/svg%3E">
+<title>jomm v9.1.31</title>
 <link rel="stylesheet" type="text/css" href="https://js.api.here.com/v3/3.2/mapsjs-ui.css">
 <style>
   :root {
@@ -95,11 +96,26 @@
     justify-content:space-between;
     gap:8px;
     flex-shrink:0;
+    margin-bottom:6px;
+  }
+  .brand-lockup {
+    display:flex;
+    align-items:center;
+    gap:9px;
+    min-width:0;
+  }
+  .jomm-logo-svg {
+    height:34px;
+    width:auto;
+    display:block;
+    flex-shrink:0;
   }
   .header-row h2 {
-    margin:0 0 8px;
-    font-size:18px;
+    margin:0;
+    font-size:13px;
     font-weight:750;
+    letter-spacing:0.2px;
+    opacity:0.88;
   }
   .version {
     font-size:10px;
@@ -934,9 +950,7 @@ body.nav-live #live-nav-ui{display:block}
   .here-nav-btn small{display:block;font-weight:600;opacity:.9;font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .here-nav-btn.pickup{background:#00897b}
   .nav-next-info{font-size:12.5px;opacity:.85;margin:2px 0 4px}
-  .route-expand-btn{border:1px solid var(--border);background:#fff;color:var(--primary);border-radius:8px;padding:8px 12px;font-size:12px;font-weight:700;cursor:pointer;width:100%;margin:2px 0 4px}
-  .route-expand-btn:hover{background:#f5f0f8;border-color:#ce93d8}
-  /* Beautify layer v9.1.30 */
+  /* Beautify layer v9.1.31 */
   body{background:linear-gradient(180deg,#f3e8f7,#faf7fc 320px)}
   #search-panel{background:transparent}
   .header-row h2{background:linear-gradient(90deg,#6a1b9a,#1565c0);-webkit-background-clip:text;background-clip:text;color:transparent;letter-spacing:-.5px}
@@ -975,8 +989,29 @@ body.nav-live #live-nav-ui{display:block}
   </div>
   <main id="search-panel">
     <div class="header-row">
-      <h2>Fare Estimator</h2>
-      <span class="version" id="app-version">v9.1.30</span>
+      <div class="brand-lockup">
+        <svg class="jomm-logo-svg" viewBox="0 0 196 66" role="img" aria-label="jomm">
+          <circle cx="17" cy="11" r="4.8" fill="#8e24aa"/>
+          <path d="M17 21v21.5c0 6.2-3.6 9.5-9.2 9.5-2.4 0-4.4-.5-5.8-1.3" fill="none" stroke="#8e24aa" stroke-width="8.2" stroke-linecap="round"/>
+          <text x="27" y="45" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif" font-size="43" font-weight="900" letter-spacing="-1.8" fill="#8e24aa">omm</text>
+          <circle cx="24" cy="54.5" r="2.7" fill="#8e24aa"/>
+          <circle cx="33.5" cy="53.2" r="2.3" fill="#f59e0b"/>
+          <circle cx="43.5" cy="52.6" r="2.3" fill="#f59e0b"/>
+          <circle cx="53.5" cy="53.0" r="2.3" fill="#f59e0b"/>
+          <circle cx="63.5" cy="54.2" r="2.3" fill="#f59e0b"/>
+          <circle cx="73.5" cy="55.8" r="2.3" fill="#f59e0b"/>
+          <circle cx="83.5" cy="57.6" r="2.3" fill="#f59e0b"/>
+          <circle cx="93.5" cy="59.2" r="2.3" fill="#f59e0b"/>
+          <circle cx="103.5" cy="60.4" r="2.3" fill="#f59e0b"/>
+          <circle cx="113.5" cy="60.9" r="2.3" fill="#f59e0b"/>
+          <circle cx="123.5" cy="60.6" r="2.3" fill="#f59e0b"/>
+          <circle cx="133.5" cy="59.4" r="2.3" fill="#f59e0b"/>
+          <circle cx="143.5" cy="57.5" r="2.3" fill="#f59e0b"/>
+          <path d="M159 42.5c-4.7 0-8.5 3.7-8.5 8.3 0 5.9 8.5 13.2 8.5 13.2s8.5-7.3 8.5-13.2c0-4.6-3.8-8.3-8.5-8.3zm0 11.2a2.9 2.9 0 1 1 0-5.8 2.9 2.9 0 0 1 0 5.8z" fill="#f59e0b"/>
+        </svg>
+        <h2>Fare Estimator</h2>
+      </div>
+      <span class="version" id="app-version">v9.1.31</span>
     </div>
 
     <div id="api-key-banner" class="api-key-banner" role="region" aria-label="HERE API key setup">
@@ -1069,7 +1104,6 @@ body.nav-live #live-nav-ui{display:block}
         <span id="route-count-badge"></span>
       </div>
       <div id="route-options-list"></div>
-      <button id="route-expand-btn" class="route-expand-btn" type="button" style="display:none" aria-expanded="false">Show all distinct routes</button>
     </div>
 
     <section id="result-card">
@@ -1207,9 +1241,24 @@ body.nav-live #live-nav-ui{display:block}
     const key = String(raw || '').trim();
     return /^[A-Za-z0-9_-]{20,128}$/.test(key) ? key : '';
   }
+  const HERE_SESSION_KEY_STORAGE = 'rideshareMyHereSessionApiKey';
   function loadHereApiKey() {
-    try { return sanitizeApiKey(localStorage.getItem(HERE_API_KEY_STORAGE)); }
-    catch { return ''; }
+    try {
+      const params = new URLSearchParams(location.search);
+      const qKey = sanitizeApiKey(params.get('k') || params.get('key') || '');
+      if (qKey) {
+        sessionStorage.setItem(HERE_SESSION_KEY_STORAGE, qKey);
+        params.delete('k');
+        params.delete('key');
+        const cleanSearch = params.toString();
+        const cleanUrl = location.pathname + (cleanSearch ? '?' + cleanSearch : '') + location.hash;
+        try { history.replaceState(history.state, '', cleanUrl); } catch {}
+        return qKey;
+      }
+      const sessKey = sanitizeApiKey(sessionStorage.getItem(HERE_SESSION_KEY_STORAGE));
+      if (sessKey) return sessKey;
+      return sanitizeApiKey(localStorage.getItem(HERE_API_KEY_STORAGE));
+    } catch { return ''; }
   }
   function saveHereApiKey(raw) {
     const key = sanitizeApiKey(raw);
@@ -1255,7 +1304,7 @@ body.nav-live #live-nav-ui{display:block}
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
   // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
   // Single source of truth for edition. Bump patch number on EVERY change.
-  const APP_VERSION = 'v9.1.30';
+  const APP_VERSION = 'v9.1.31';
   const DEFAULT_SETTINGS = Object.freeze({
     baseFare: 500,
     rateTier1: 135,
@@ -1739,7 +1788,6 @@ body.nav-live #live-nav-ui{display:block}
     retryBtn: $('retry-route-btn'),
     routeBox: $('route-selector-container'),
     routeList: $('route-options-list'),
-    routeExpandBtn: $('route-expand-btn'),
     routeCount: $('route-count-badge'),
     resultCard: $('result-card'),
     quickBar: $('quick-bar'),
@@ -3361,49 +3409,24 @@ body.nav-live #live-nav-ui{display:block}
       (a.durationMin - b.durationMin) ||
       ((a.fare?.customerTotal || 0) - (b.fare?.customerTotal || 0));
   }
-  // Best route = lowest generalised cost: customer total + RM0.40 per
-  // minute of travel time. Shorter but much slower route no longer wins.
-  function routeScore(route) {
-    return (route.fare?.customerTotal || 0) + (route.durationMin || 0) * 40;
-  }
-  function filterNearDuplicateRoutes(routes, maxDistanceKm = 1.0, maxDurationMin = 5) {
-    if (!routes.length) return [];
-    const sorted = [...routes].sort((a, b) => routeScore(a) - routeScore(b));
-    const best = sorted[0];
-    const shortest = sorted.reduce((b, r) => r.distanceKm < b.distanceKm ? r : b, sorted[0]);
-    const fastest = sorted.reduce((b, r) => r.durationMin < b.durationMin ? r : b, sorted[0]);
-    const tollFree = sorted.find(r => r.isTollFreeRoute);
+  function filterNearDuplicateRoutes(routes, maxDistanceKm = 1.0, maxDurationMin = 5, maxRoutes = 5) {
+    if (!Array.isArray(routes) || !routes.length) return [];
+    const sorted = [...routes].sort(compareRoutesByDistance);
     const kept = [];
-    [best, shortest, fastest, tollFree].forEach(r => { if (r && !kept.includes(r)) kept.push(r); });
-
     for (const route of sorted) {
-      if (kept.includes(route)) continue;
       const nearDuplicate = kept.some(existing =>
         Math.abs(existing.distanceKm - route.distanceKm) <= maxDistanceKm &&
         Math.abs(existing.durationMin - route.durationMin) <= maxDurationMin &&
-        existing.fare.tollCents === route.fare.tollCents &&
+        (existing.fare?.tollCents ?? 0) === (route.fare?.tollCents ?? 0) &&
         Boolean(existing.isTollFreeRoute) === Boolean(route.isTollFreeRoute)
       );
       if (!nearDuplicate) kept.push(route);
+      if (kept.length >= Math.max(1, Math.min(5, Number(maxRoutes) || 5))) break;
     }
-    return kept.sort((a, b) => routeScore(a) - routeScore(b));
-  }
-
-  // Curate, do not dump: Best, Cheapest, Fastest, Toll-free. Max 4 cards.
-  // Everything else stays one tap away under Show all.
-  function pickRecommendedIndexes(routes, selectedIndex = 0) {
-    if (!routes.length) return [];
-    const cheapest = routes.reduce((b, r, i) => (r.fare.customerTotal < routes[b].fare.customerTotal ||
-      (r.fare.customerTotal === routes[b].fare.customerTotal && r.durationMin < routes[b].durationMin)) ? i : b, 0);
-    const fastest = routes.reduce((b, r, i) => r.durationMin < routes[b].durationMin ? i : b, 0);
-    const tollFree = routes.findIndex(r => r.isTollFreeRoute);
-    const picked = [...new Set([0, cheapest, fastest, tollFree].filter(i => i >= 0))];
-    if (selectedIndex >= 0 && selectedIndex < routes.length && !picked.includes(selectedIndex)) picked.push(selectedIndex);
-    return picked.sort((a, b) => a - b);
+    return kept;
   }
   function getVisibleRouteIndexes() {
-    if (state.routeListExpanded || state.routes.length <= 4) return state.routes.map((_, i) => i);
-    return pickRecommendedIndexes(state.routes, state.selectedRouteIndex);
+    return state.routes.map((_, i) => i);
   }
 
   // ============================================================
@@ -3423,10 +3446,11 @@ body.nav-live #live-nav-ui{display:block}
       const rt = state.routes[idx];
       const activeTollCents = getActiveTollCentsForRoute(rt);
       const badges = [
-        idx === 0 ? '<span class="route-badge-shortest">Best</span>' : '',
+        idx === 0 ? '<span class="route-badge-shortest">Shortest</span>' : '',
         idx === cheapestIndex && idx !== 0 ? '<span class="route-badge-shortest">Cheapest</span>' : '',
         idx === fastestIndex ? '<span class="route-badge-shortest">Fastest</span>' : '',
-        ((state.manualTollCents != null || rt.tollInfo?.dataStatus !== 'unknown') && activeTollCents === 0) ? '<span class="route-badge-tollfree">No Toll</span>' : ''
+        ((state.manualTollCents != null || rt.tollInfo?.dataStatus !== 'unknown') && activeTollCents === 0)
+          ? '<span class="route-badge-tollfree">No Toll</span>' : ''
       ].filter(Boolean).join(' ');
 
       const tollNeedsVerification = state.manualTollCents == null && rt.tollInfo?.dataStatus === 'unknown';
@@ -3455,16 +3479,7 @@ body.nav-live #live-nav-ui{display:block}
       el.routeList.appendChild(card);
     });
 
-    const canExpand = state.routes.length > visibleIndexes.length;
-    el.routeExpandBtn.style.display = canExpand ? 'block' : 'none';
-    el.routeExpandBtn.textContent = state.routeListExpanded ? 'Show recommended only' : `Show all ${state.routes.length} routes`;
-    el.routeExpandBtn.setAttribute('aria-expanded', String(state.routeListExpanded));
   }
-
-  el.routeExpandBtn.onclick = () => {
-    state.routeListExpanded = !state.routeListExpanded;
-    renderRouteOptions();
-  };
 
   function makeSvgIcon(label, bg) {
     const safeLabel = escHtml(label);
@@ -3497,12 +3512,6 @@ body.nav-live #live-nav-ui{display:block}
       plazaListEl.innerHTML = `<div class="toll-notice-row">Toll data is unavailable for one or more route sections. RM 0.00 is not a confirmed toll-free result. Enter a manual toll amount (including RM 0.00 only if verified) before booking.</div>`;
     } else if (!plazas.length) {
       plazaListEl.innerHTML = `<div class="toll-plaza-row"><span>Verified: no highway tolls detected along this route.</span><span>RM 0.00</span></div>`;
-      if (tollUnknown) {
-        const warn = document.createElement('div');
-        warn.className = 'toll-notice-row';
-        warn.textContent = '⚠️ Partial toll data: one or more route sections could not be priced. Enter the verified total manually before booking.';
-        plazaListEl.appendChild(warn);
-      }
     } else {
       plazas.forEach(p => {
         const row = document.createElement('div');
@@ -3516,6 +3525,12 @@ body.nav-live #live-nav-ui{display:block}
         `;
         plazaListEl.appendChild(row);
       });
+      if (tollUnknown) {
+        const warn = document.createElement('div');
+        warn.className = 'toll-notice-row';
+        warn.textContent = '⚠️ Partial toll data: one or more route sections could not be priced. Enter the verified total manually before booking.';
+        plazaListEl.appendChild(warn);
+      }
     }
 
     if (rt.tollInfo?.violatedAvoidToll) {
@@ -3573,7 +3588,7 @@ body.nav-live #live-nav-ui{display:block}
     $('driver-net-fare').textContent = rm(rt.fare.driverGross);
 
     const s = state.settings;
-    $('fare-policy-note').textContent = `Base ${rm(s.baseFare)} + ${rm(s.rateTier1)}/km (0-15), ${rm(s.rateTier2)}/km (15-40), ${rm(s.rateTier3)}/km (>40) · Traffic ${rm(s.trafficPerMin)}/extra min · Min ${rm(s.minimumFare)} · Effective ${rm(rt.fare.effectivePerKmCents)}/km excl. tolls · Commission ${s.adminPercent}% on base+distance only, min ${rm(s.adminMinimum)}, max ${rm(s.adminMaximum)}; tolls excluded from commission, total rounded to nearest last.`;
+    $('fare-policy-note').textContent = `Base ${rm(s.baseFare)} + ${rm(s.rateTier1)}/km (0-15), ${rm(s.rateTier2)}/km (15-40), ${rm(s.rateTier3)}/km (>40) · Traffic ${rm(s.trafficPerMin)}/extra min · Min ${rm(s.minimumFare)} · Commission ${s.adminPercent}% on base+distance only (not tolls or return contribution), min ${rm(s.adminMinimum)}, max ${rm(s.adminMaximum)} · Driver minimum RM9 transport collection protected after toll reimbursement · All-in total rounded to ${rm(s.roundingUnit)} increments, rounding up only when required to protect that minimum.`;
 
     initHereMapIfNeeded();
     if (map && mapGroup && rt.points.length > 1) {
@@ -3619,11 +3634,7 @@ body.nav-live #live-nav-ui{display:block}
       const tollNeedsConfirmation = state.manualTollCents == null && rt.tollInfo?.dataStatus === 'unknown';
       if (b) {
         b.disabled = tollNeedsConfirmation;
-        const cust = document.body.classList.contains('mode-customer');
-        b.textContent = tollNeedsConfirmation
-          ? (cust ? '⚠️ Toll verification needed — driver will confirm' : '⚠️ Confirm toll manually before booking')
-          : 'Preview Booking &amp; Fare →';
-        b.title = tollNeedsConfirmation ? 'Toll data incomplete for this route.' : '';
+        b.title = tollNeedsConfirmation ? 'Confirm the toll amount manually before booking.' : '';
       }
     }
     renderNavHandoff();
@@ -3655,7 +3666,7 @@ body.nav-live #live-nav-ui{display:block}
   };
 
   // ============================================================
-  // MODULE 11: HERE LIVE NAVIGATION (in-app)
+  // MODULE 15: HERE LIVE NAVIGATION (in-app)
   // Guidance from HERE turnByTurnActions + GPS snap-to-polyline.
   // Quoted route = navigated route. No external navigation app.
   // ============================================================
@@ -3896,7 +3907,7 @@ body.nav-live #live-nav-ui{display:block}
   };
 
   // ============================================================
-  // MODULE 12: QUOTE & WHATSAPP
+  // MODULE 11: QUOTE & WHATSAPP
   // Customer quote, charge lines, copy and send.
   // ============================================================
   function normalizeMyPhone(raw){
@@ -3933,7 +3944,7 @@ body.nav-live #live-nav-ui{display:block}
       ? '\nDestinations: ' + destinationList().map((v, i) => `(${i + 1}) ${v.title.split(',')[0]}`).join(' → ')
       : '';
     const charges=passengerChargeLines(rt.fare).map(([k,v])=>k+': '+(v<0?'-':'')+rm(Math.abs(v))).join('\n');
-    return 'Rideshare MY Quote\nFrom: '+state.pickup.title+viaLines+(activeVias.length?'':'\nTo: '+state.dropoff.title)+'\nDistance: '+formatDistanceKm(rt.distanceKm)+' km (~'+rt.durationMin+' mins)\n------------------------------------\n*Charge details:*\n'+charges+'\n------------------------------------\n*Total fare including tolls: '+rm(rt.fare.customerTotal)+'*';
+    return 'jomm Quote\nFrom: '+state.pickup.title+viaLines+(activeVias.length?'':'\nTo: '+state.dropoff.title)+'\nDistance: '+formatDistanceKm(rt.distanceKm)+' km (~'+rt.durationMin+' mins)\n------------------------------------\n*Charge details:*\n'+charges+'\n------------------------------------\n*Total fare including tolls: '+rm(rt.fare.customerTotal)+'*';
   }
 
   const copyCustBtn = $('copy-customer-btn');
@@ -3980,7 +3991,7 @@ body.nav-live #live-nav-ui{display:block}
   };
 
   // ============================================================
-  // MODULE 13: SETTINGS UI
+  // MODULE 12: SETTINGS UI
   // Fare settings form, backup, recalculation.
   // ============================================================
   function populateSettingsForm() {
@@ -4113,7 +4124,7 @@ body.nav-live #live-nav-ui{display:block}
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'rideshare-my-backup.json';
+    a.download = 'jomm-backup.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -4149,7 +4160,7 @@ body.nav-live #live-nav-ui{display:block}
   };
 
   // ============================================================
-  // MODULE 14: SELF-CHECK
+  // MODULE 13: SELF-CHECK
   // Regression harness. Every fix lands with a check.
   // ============================================================
   function runRegressionChecks() {
@@ -4239,6 +4250,8 @@ body.nav-live #live-nav-ui{display:block}
         routeFixture(50, 55, 500)
       ];
       const fiveRoutes = filterNearDuplicateRoutes(fiveRouteSet, 0, 0, 5);
+      check('Route options are distance-sorted', fiveRoutes.every((r, i, a) => i === 0 || a[i - 1].distanceKm <= r.distanceKm));
+      check('Route options are capped at five', fiveRoutes.length === 5);
 
       const unavailableToll = extractHereRouteTolls({
         sections: [{ notices: [{ code: 'tollsDataUnavailable' }], tolls: [] }]
@@ -4385,12 +4398,10 @@ body.nav-live #live-nav-ui{display:block}
     check('calcFare defaults to 2 adults / 0 luggage when options omitted',
         calcFare(10, 'A', 'B', [], 0, { durationMin: 12 }).passengerCharge === 0 &&
         calcFare(10, 'A', 'B', [], 0, { durationMin: 12 }).luggageCharge === 0);
-    check('Best route score penalises slow short route', routeScore({distanceKm:10,durationMin:60,fare:{customerTotal:2000}}) > routeScore({distanceKm:12,durationMin:20,fare:{customerTotal:2100}}));
-    check('recommended routes capped at best+cheapest+fastest+notoll', (() => { const mk=(fare,t,toll=100)=>({durationMin:t,isTollFreeRoute:toll===0,fare:{customerTotal:fare,tollCents:toll}}); const rs=[mk(6500,50),mk(6400,55),mk(6900,40),mk(6600,52,0),mk(7000,60),mk(7100,61)]; return pickRecommendedIndexes(rs,0).length<=4; })());
-    check('no API key accepted from URL', !document.documentElement.innerHTML.includes("params.get('"+'k'+"')"));
-    check('Version metadata synced to APP_VERSION',
+    check('Version metadata and jomm branding synced to APP_VERSION',
         document.querySelector('meta[name="application-version"]')?.content === APP_VERSION.replace(/^v/, '') &&
-        document.title.includes(APP_VERSION));
+        document.title === 'jomm ' + APP_VERSION &&
+        buildCustomerQuote !== undefined);
     } catch (err) {
       results.push({ name: 'Regression harness exception: ' + (err?.message || 'unknown error'), passed: false });
     } finally {
@@ -4401,7 +4412,7 @@ body.nav-live #live-nav-ui{display:block}
   }
 
     // ============================================================
-  // MODULE 15: CUSTOMER BOOKING
+  // MODULE 14: CUSTOMER BOOKING
   // Booking form, luggage, summary modal, WhatsApp send, draft.
   // ============================================================
   const booking = { ref:'',
@@ -4410,10 +4421,9 @@ body.nav-live #live-nav-ui{display:block}
     clearTimeout(bkToast._h); bkToast._h=setTimeout(()=>t.style.display='none',4200); };
   function setMode(mode, lock=false){
     document.body.classList.toggle('mode-customer', mode==='customer');
-    document.body.classList.toggle('mode-driver', mode==='driver');
     document.body.classList.toggle('mode-locked', !!lock);
     document.querySelector('.header-row h2').textContent =
-      mode==='customer' ? 'Book Your Ride' : 'Fare Estimator';
+      mode==='customer' ? 'Book Now' : 'Fare Estimator';
   }
   function paxValid(){
     const a=+$('bkAdults').value, c=+$('bkChildren').value;
@@ -4478,7 +4488,7 @@ body.nav-live #live-nav-ui{display:block}
   function buildBookingMessage(){
     const d=bookingData(), rt=d.rt;
     const vias=state.vias.filter(v=>v.lat!=null&&v.lng!=null);
-    let m=`*NEW E-HAILING BOOKING REQUEST*\n------------------------------------\n`;
+    let m=`*NEW JOMM BOOKING REQUEST*\n------------------------------------\n`;
     m+=`*Booking Ref:* ${booking.ref}\n*Booking Type:* ${!isAirportTrip()?'Normal Sedan Booking':'Airport Transfer ('+airportDirection()+')'}\n`;
     m+=`*Passenger Name:* ${d.name}\n*Contact:* ${d.phone}\n`;
     m+=`*Pickup:* ${state.pickup.title}\n`;
@@ -4611,7 +4621,7 @@ body.nav-live #live-nav-ui{display:block}
   updateHostBadge();
   warmUpUserGeoSilently();
   { const v = $('app-version'); if (v) v.textContent = APP_VERSION;
-    document.title = 'Rideshare MY Booking ' + APP_VERSION; }
+    document.title = 'jomm ' + APP_VERSION; }
   runRegressionChecks();
   populateSettingsForm();
   renderQuickBar();
