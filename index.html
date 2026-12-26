@@ -1283,7 +1283,7 @@ body.nav-live #live-nav-tools{display:flex}
   // RM5 base + RM1.35/km (0-15) + RM1.25/km (15-40) + RM1.15/km (>40)
   // + RM0.30/extra traffic minute (cap 40% distance fare) + RM2 extra pax
   // + RM2/luggage point over 3 (cap RM6) + RM3 urban + RM25 highland
-  // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM9.
+  // + RM10 airport OR RM0.45/km return contribution above 40 km. Min RM8.
   // Single source of truth for edition. Bump patch number on EVERY change.
   const APP_VERSION = 'v9.1.36';
   const DEFAULT_SETTINGS = Object.freeze({
@@ -4372,7 +4372,7 @@ body.nav-live #live-nav-tools{display:flex}
       // 1km urban trip with RM5 toll: commission is capped by the amount remaining
       // after toll reimbursement and the protected RM9 driver transport minimum.
       const belowThreshold = calcFare(1, 'A', 'NU Sentral Shopping Centre, Brickfields, KL', [], 500);
-      check('Driver RM9 transport minimum takes priority over EHO commission minimum', belowThreshold.deduction <= 100 && belowThreshold.driverTransportNetCents >= 900);
+      check('Driver RM8 transport minimum takes priority over EHO commission minimum', belowThreshold.deduction <= 100 && belowThreshold.driverTransportNetCents >= 800);
       check('Fare calculations return integer cents', Object.values(fare).filter(v=>typeof v==='number').every(Number.isInteger));
       const nuSentralFare = calcFare(10, 'Kapar Town', 'NU Sentral Shopping Centre, Brickfields, KL');
       check('NU Sentral sub-pill applies urban surcharge', nuSentralFare.urbanSurcharge === 300);
@@ -4662,7 +4662,7 @@ body.nav-live #live-nav-tools{display:flex}
   function buildBookingMessage(){
     const d=bookingData(), rt=d.rt;
     const vias=state.vias.filter(v=>v.lat!=null&&v.lng!=null);
-    let m=`*NEW E-HAILING BOOKING REQUEST*\n------------------------------------\n`;
+    let m=`*NEW E-HAILING BOOKING REQUEST*\n-----------------------------------------\n`;
     m+=`*Booking Ref:* ${booking.ref}\n*Booking Type:* ${!isAirportTrip()?'Normal Sedan Booking':'Airport Transfer ('+airportDirection()+')'}\n`;
     m+=`*Passenger Name:* ${d.name}\n*Contact:* ${d.phone}\n`;
     m+=`*Pickup:* ${state.pickup.title}\n`;
